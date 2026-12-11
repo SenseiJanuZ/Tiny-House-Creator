@@ -25,4 +25,4 @@ Zonder internet werken de bouwplaat en het downloaden gewoon.
 
 ## Opslag
 Het project wordt automatisch bewaard in de browser (localStorage, sleutel `tinyhouse-v1`).
-Met "Project bewaren" en "Project openen" gaat het via een .json bestand.
+Met "Reservekopie maken" en "Reservekopie openen" gaat het via een .json bestand.
