@@ -46,11 +46,10 @@ header p{margin:4px 0 0;opacity:.9;max-width:70ch}
   <h1>Tiny House bouwplaat</h1>
   <p>Ontwerp je eigen tiny house. Hieronder ligt het <b>opengeklapt</b>: de muren liggen plat rond de vloer. De lasersnijder snijdt het daarna uit karton.</p>
   <ol class="steps" id="steps" aria-label="Stappen">
-    <li><a href="#naam"><b>1</b><span>Naam</span></a></li>
-    <li><a href="#ed"><b>2</b><span>Binnenmuren</span></a></li>
-    <li><a href="#ed"><b>3</b><span>Deuren en ramen</span></a></li>
-    <li><a href="#three"><b>4</b><span>Bekijk in 3D</span></a></li>
-    <li><a href="#dl"><b>5</b><span>Download</span></a></li>
+    <li><a href="#ed"><b>1</b><span>Binnenmuren</span></a></li>
+    <li><a href="#ed"><b>2</b><span>Deuren en ramen</span></a></li>
+    <li><a href="#three"><b>3</b><span>Bekijk in 3D</span></a></li>
+    <li><a href="#dl"><b>4</b><span>Download</span></a></li>
   </ol>
 </header>
 
@@ -92,10 +91,6 @@ details summary{cursor:pointer;font-weight:700;min-height:32px}
 </style>
 <main>
   <section class="box" id="editor">
-    <div class="row" style="margin-bottom:12px">
-      <label class="f" style="flex:2 1 180px">Naam<input id="naam" autocomplete="off" placeholder="Voornaam Achternaam"></label>
-      <label class="f" style="flex:1 1 90px">Klas<input id="klas" autocomplete="off" placeholder="1B"></label>
-    </div>
     <div class="tools" role="toolbar" aria-label="Gereedschap">
       <button class="tool" data-t="sel" aria-pressed="true">Kiezen en schuiven</button>
       <button class="tool" data-t="muur" aria-pressed="false"><span class="sw" style="background:#333"></span>Binnenmuur tekenen</button>
@@ -167,16 +162,6 @@ details summary{cursor:pointer;font-weight:700;min-height:32px}
       <p class="small" id="msg" aria-live="polite"></p>
       <div class="row" id="platen" hidden></div>
       <p class="small" id="maten"></p>
-      <details style="margin-top:8px">
-        <summary>Klaar? Probeer een uitdaging</summary>
-        <ol style="margin:6px 0 0;padding-left:22px">
-          <li>Geef elke kamer een raam.</li>
-          <li>Zorg dat je vanuit elke kamer naar buiten kunt lopen.</li>
-          <li>Maak een gang van minstens 2 hokjes breed.</li>
-          <li>Zet een raam in een binnenmuur.</li>
-          <li>Klap de muren half dicht: kun je zien waar je voordeur komt?</li>
-        </ol>
-      </details>
       <details id="docent" style="margin-top:8px" hidden open>
         <summary>Instellingen docent</summary>
         <div class="row" style="margin-top:8px">
@@ -186,10 +171,9 @@ details summary{cursor:pointer;font-weight:700;min-height:32px}
           <label class="f" style="flex:1 1 90px">Karton (mm)<input id="sT" type="number" min="1" max="6" step="0.1"></label>
           <label class="f" style="flex:1 1 90px">Kerf (mm)<input id="sK" type="number" min="0" max="0.5" step="0.05"></label>
         </div>
-        <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="sLab"> Labels en lijmlijnen graveren (blauwe laag)</label>
-        <p class="small">Binnenmaten zoals in MakerCase. Rood = snijden, blauw = graveren of scoren. Het bestand is in millimeters.
-          Kerf: wat de laser wegbrandt (P2S op karton ongeveer 0,1–0,2 mm). Laat op 0, tenzij de vingers te los zitten.
-          Twijfel je of graveren op dun karton te heet wordt? Zet dan het vinkje bij graveren uit.</p>
+        <p class="small">Binnenmaten zoals in MakerCase. Het snijbestand bevat alleen rode snijlijnen (#FF0000), in millimeters.
+          Er wordt niets gegraveerd. Bestanden heten tinyhouse_datum_tijd.svg; de maten staan in de beschrijving van het bestand.
+          Kerf: wat de laser wegbrandt (P2S op karton ongeveer 0,1–0,2 mm). Laat op 0, tenzij de vingers te los zitten.</p>
         <div class="row" style="margin-top:10px"><button class="btn" id="kopieer">Kopieer link voor leerlingen</button></div>
         <label class="f" style="margin-top:8px">Link voor leerlingen<input id="link" readonly></label>
         <p class="small">Leerlingen zien dit blok niet: zij krijgen de maten uit deze link. Deel de link (bijv. in Teams of Magister).
@@ -205,19 +189,19 @@ details summary{cursor:pointer;font-weight:700;min-height:32px}
 <script>
 {
 const KEY='tinyhouse-v1', G=4, M=5;
-let S={naam:'',klas:'',idee:'',L:194,W:98,H:50,T:3,kerf:0,labels:true,inner:[],open:[],sketch:null,pl:null,op:0.6,nid:1};
+let S={idee:'',L:194,W:98,H:50,T:3,kerf:0,inner:[],open:[],sketch:null,pl:null,op:0.6,nid:1};
 /* bewaard project pas na controle overnemen (zie schoon), onderaan bij het opstarten */
 let opgeslagen=null;try{opgeslagen=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){}
 let plModus=false,tool='sel',sel=null,drag=null,toonProps=false,lenMsg='',lastSel='';
 const $=id=>document.getElementById(id), ed=$('ed');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
-/* maten komen uit de link (?L=200&W=100&H=50&T=3&labels=1); ontbreekt iets, dan de standaardwaarde.
+/* maten komen uit de link (?L=194&W=98&H=50&T=3); ontbreekt iets, dan de standaardwaarde.
    De link wint altijd van wat op het apparaat bewaard is. Met ?docent=1 is het docentenblok zichtbaar. */
 const DOCENT=new URLSearchParams(location.search).get('docent')==='1';
 function urlMaten(){const q=new URLSearchParams(location.search),n=(k,a,b,d,st)=>{const v=parseFloat(q.get(k));return Number.isFinite(v)?Math.round(clamp(v,a,b)/st)*st:d;};
-  return {L:n('L',80,400,194,1),W:n('W',60,250,98,1),H:n('H',30,120,50,1),T:+n('T',1,6,3,0.1).toFixed(1),kerf:+n('kerf',0,0.5,0,0.05).toFixed(2),labels:q.get('labels')!=='0'};}
-const leerlingLink=docent=>location.href.split(/[?#]/)[0]+`?L=${S.L}&W=${S.W}&H=${S.H}&T=${S.T}&labels=${S.labels?1:0}`+(S.kerf?`&kerf=${S.kerf}`:'')+(docent?'&docent=1':'');
+  return {L:n('L',80,400,194,1),W:n('W',60,250,98,1),H:n('H',30,120,50,1),T:+n('T',1,6,3,0.1).toFixed(1),kerf:+n('kerf',0,0.5,0,0.05).toFixed(2)};}
+const leerlingLink=docent=>location.href.split(/[?#]/)[0]+`?L=${S.L}&W=${S.W}&H=${S.H}&T=${S.T}`+(S.kerf?`&kerf=${S.kerf}`:'')+(docent?'&docent=1':'');
 const zetURL=()=>{if(DOCENT)history.replaceState(null,'',leerlingLink(true));};
 const snap=v=>Math.round(v/5)*5;
 const NAMES={back:'Achterwand',right:'Rechterwand',front:'Voorwand',left:'Linkerwand'};
@@ -229,7 +213,7 @@ const bewaar=json=>{stapel.push(json);if(stapel.length>10)stapel.shift();S.dl=fa
 const kopie=()=>JSON.stringify(S,(k,v)=>k==='sketch'||k==='pl'?undefined:v);
 const pushUndo=()=>bewaar(kopie());
 /* stappenbalk: vink af wat klaar is */
-function stappen(){const ok=[!!S.naam.trim(),S.inner.length>0,S.open.length>0,!!S.v3d,!!S.dl];
+function stappen(){const ok=[S.inner.length>0,S.open.length>0,!!S.v3d,!!S.dl];
   const nu=ok.indexOf(false);
   document.querySelectorAll('#steps li').forEach((li,i)=>{li.classList.toggle('klaar',ok[i]);li.classList.toggle('nu',i===nu);li.querySelector('b').textContent=ok[i]?'✓':i+1;
     let sr=li.querySelector('.sr');if(!sr){sr=document.createElement('span');sr.className='sr';li.querySelector('a').appendChild(sr);}sr.textContent=ok[i]?' (klaar)':i===nu?' (nu aan de beurt)':'';});}
@@ -461,7 +445,7 @@ function pijl(e){const DIR={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],Arr
   else{const o=S.open.find(q=>q.id===sel.id);if(!o)return;const [u0,v0]=fromNet(o.wall,0,0),[u1,v1]=fromNet(o.wall,dx,dy);
     o.u+=u1-u0;if(o.type==='raam')o.vb+=v1-v0;}
   S.open.forEach(fix);render();}
-function undo(){if(!stapel.length)return;const d=JSON.parse(stapel.pop());/* naam, klas en idee typ je zelf: die blijven staan */d.naam=S.naam;d.klas=S.klas;d.idee=S.idee;d.sketch=S.sketch;d.op=S.op;d.pl=S.pl;S=Object.assign(S,d);sel=null;zetURL();syncInputs();render();zeg('Teruggezet zoals het was.');}
+function undo(){if(!stapel.length)return;const d=JSON.parse(stapel.pop());/* het idee typ je zelf: dat blijft staan */d.idee=S.idee;d.sketch=S.sketch;d.op=S.op;d.pl=S.pl;S=Object.assign(S,d);sel=null;zetURL();syncInputs();render();zeg('Teruggezet zoals het was.');}
 $('undo').addEventListener('click',undo);
 function del(){if(!sel)return;pushUndo();if(sel.k==='o')S.open=S.open.filter(o=>o.id!==sel.id);else{S.inner=S.inner.filter(m=>m.id!==sel.id);S.open=S.open.filter(o=>o.wall!=='i:'+sel.id);}sel=null;render();zeg('Verwijderd. Per ongeluk? Klik op Ongedaan maken.');}
 
@@ -512,7 +496,6 @@ function checks(){const F=[],tips=[],T=S.T,gat=o=>o.type==='raam'?'het raam':'de
   for(let i=0;i<S.inner.length;i++)for(let j=i+1;j<S.inner.length;j++){const a=S.inner[i],b=S.inner[j],ha=a.a[1]===a.b[1],hb=b.a[1]===b.b[1];
     if(ha===hb&&(ha?a.a[1]===b.a[1]:a.a[0]===b.a[0])){const k=ha?0:1;if(a.a[k]<b.b[k]&&b.a[k]<a.b[k])F.push({t:`B${i+1} en B${j+1} liggen op dezelfde plek. Haal er één weg.`,m:[a.id,b.id]});}
     else if(ha!==hb){const h=ha?a:b,v=ha?b:a,e=T/2+0.01;if(h.a[0]<v.a[0]-e&&h.b[0]>v.a[0]+e&&v.a[1]<h.a[1]-e&&v.b[1]>h.a[1]+e)F.push({t:`B${i+1} en B${j+1} kruisen elkaar. Karton kan niet door karton heen. Laat één muur stoppen waar hij de andere raakt.`,m:[a.id,b.id]});}}
-  if(!S.naam.trim())tips.push('Stap 1: vul je naam in, dan weet je docent van wie het huisje is.');
   if(S.inner.length||S.open.length){
     if(!S.open.some(o=>o.type==='deur'&&OUTER.includes(o.wall)))tips.push('Je huisje heeft nog geen voordeur. Hoe kom je binnen?');
     if(!S.open.some(o=>o.type==='raam'))tips.push('Er komt nog geen daglicht binnen. Zet een raam.');}
@@ -522,12 +505,6 @@ function checks(){const F=[],tips=[],T=S.T,gat=o=>o.type==='raam'?'het raam':'de
   if(F.length)fb.textContent=`⚠ Er klopt iets niet: de rode rand laat zien waar. ${F[0].t}`+(F.length>1?` (Er ${F.length-1===1?'is nog 1 melding':'zijn nog '+(F.length-1)+' meldingen'} bij Controle.)`:'');}
 
 /* ---------- export ---------- */
-/* gegraveerde tekst moet binnen het onderdeel blijven: kies de langste versie die past.
-   Breedte echt gemeten in Arial (of een even brede vervanger), met 8 % speling.
-   Past zelfs de kortste niet, dan wordt die samengedrukt. */
-const tekstMm=(()=>{const c=document.createElement('canvas').getContext('2d');c.font='35px Arial, Arimo, "Liberation Sans", Helvetica, sans-serif';return t=>c.measureText(t).width/10;})();
-function graveer(versies,ruimte,x,y,anchor){const t=versies.find(v=>tekstMm(v)*1.08<=ruimte),tt=t||versies[versies.length-1];
-  return `<text x="${x}" y="${y}" font-family="Arial" font-size="3.5"${anchor?` text-anchor="${anchor}"`:''}${t?'':` textLength="${ruimte.toFixed(1)}" lengthAdjust="spacingAndGlyphs"`} fill="#0000ff">${esc(tt)}</text>`;}
 /* kerf: de laser brandt een beetje weg. Buitenranden schuiven kerf/2 naar buiten, gaten kerf/2 naar binnen,
    zodat de vingers strak passen. Alle randen zijn recht (haaks), dus elk hoekpunt schuift langs beide normalen. */
 function offsetPoly(p,d){if(!d)return p;
@@ -538,21 +515,15 @@ function offsetPoly(p,d){if(!d)return p;
     return [P[0]+d*(n1[0]+n2[0]),P[1]+d*(n1[1]+n2[1])];});}
 const pad=pp=>'M'+offsetPoly(pp,S.kerf/2).map(([x,y])=>x.toFixed(3)+','+y.toFixed(3)).join('L')+'Z';
 const gatRect=(x,y,w,h)=>{const k=S.kerf/2;return `<rect x="${(+x+k).toFixed(3)}" y="${(+y+k).toFixed(3)}" width="${(w-2*k).toFixed(3)}" height="${(h-2*k).toFixed(3)}" fill="none" stroke="#ff0000" stroke-width="0.1"/>`;};
-function exportSVG(){const {L,W,H,T}=S,lab=S.labels,wie=(S.naam.trim()||'naamloos')+(S.klas.trim()?' '+S.klas.trim():'');
+/* alleen rode snijlijnen: er wordt niets gegraveerd */
+function exportSVG(){const {L,W,H,T}=S;
   const pieces=[];
-  const fp=floorShape();let fs='';
-  if(lab){S.inner.forEach(m=>{const hz=m.a[1]===m.b[1],t0=trims(m)[0],len=wlen('i:'+m.id);fs+=`<rect x="${(hz?m.a[0]+t0:m.a[0]-T/2)+T}" y="${(hz?m.a[1]-T/2:m.a[1]+t0)+T}" width="${hz?len:T}" height="${hz?T:len}" fill="none" stroke="#0000ff" stroke-width="0.1"/>`;});
-    const maat=`${L}×${W}×${H} karton ${T}`;
-    if(S.idee.trim())fs+=graveer([`Idee: ${S.idee.trim()}`,S.idee.trim()],L-8,T+4,T+8);
-    fs+=graveer([`${wie} · ${maat} · vloer · deze kant = voorwand`,`${wie} · ${maat} · vloer`,`${wie} · vloer`,`${maat} · vloer`,'vloer'],L-8,T+4,W+T-4);}
-  pieces.push({w:L+2*T,h:W+2*T,body:`<path d="${pad(fp.map(([x,y])=>[x+T,y+T]))}" fill="none" stroke="#ff0000" stroke-width="0.1"/>`+fs});
+  const fp=floorShape();
+  pieces.push({w:L+2*T,h:W+2*T,body:`<path d="${pad(fp.map(([x,y])=>[x+T,y+T]))}" fill="none" stroke="#ff0000" stroke-width="0.1"/>`});
   allWalls().forEach(w=>{const sh=wallShape(w),len=wlen(w),inner=isInner(w),u0=Math.min(...sh.map(p=>p[0])),u1=Math.max(...sh.map(p=>p[0])),vlo=inner?0:-T;
     const fl=inner&&innerOf(w).flip,X=u=>(fl?u1-u:u-u0).toFixed(3),Y=v=>(H-v).toFixed(3);
     let b=`<path d="${pad(sh.map(([u,v])=>[+X(u),+Y(v)]))}" fill="none" stroke="#ff0000" stroke-width="0.1"/>`;
     windowsOn(w).forEach(o=>{b+=gatRect(fl?X(o.u+o.w):X(o.u),Y(o.vb+o.h),o.w,o.h);});
-    if(lab){const kort=inner?'B'+(iIndex(+w.slice(2))+1):wname(w);
-      b+=graveer([`${wie} · ${wname(w)} · binnen`,`${wie} · ${kort}`,kort],len-4,X(len/2),Y(H-6),'middle');
-      junctions().filter(j=>j.wall===w).forEach(j=>{b+=`<rect x="${X(j.u-T/2)}" y="${Y(H-10)}" width="${T}" height="${H-10}" fill="none" stroke="#0000ff" stroke-width="0.1"/>`;});}
     pieces.push({w:u1-u0,h:H-vlo,body:b});});
   if(S.kerf){const k=S.kerf;pieces.forEach(p=>{p.body=`<g transform="translate(${(k/2).toFixed(3)} ${(k/2).toFixed(3)})">${p.body}</g>`;p.w+=k;p.h+=k;});}
   /* indelen op platen van de xTool P2S (600 × 308 mm) met 5 mm rand en wat speling:
@@ -565,10 +536,11 @@ function exportSVG(){const {L,W,H,T}=S,lab=S.labels,wie=(S.naam.trim()||'naamloo
     if(!inRij(pl)){pl.x=5;pl.y+=pl.rowH+gap;pl.rowH=0;}
     p.x=pl.x;p.y=pl.y;pl.items.push(p);pl.x+=p.w+gap;pl.rowH=Math.max(pl.rowH,p.h);});
   return platen.map(pl=>{const SW=Math.ceil(Math.max(...pl.items.map(p=>p.x+p.w))+5),SH=Math.ceil(Math.max(...pl.items.map(p=>p.y+p.h))+5);
-    return {SW,SH,svg:`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${SW}mm" height="${SH}mm" viewBox="0 0 ${SW} ${SH}">\n<desc>${esc(`Tiny House · ${(S.naam.trim()||'naamloos')+(S.klas.trim()?' '+S.klas.trim():'')} · binnenmaat ${S.L} × ${S.W} × ${S.H} mm · karton ${S.T} mm`+(S.kerf?` · kerf ${S.kerf} mm`:'')+(S.idee.trim()?` · idee: ${S.idee.trim()}`:'')+(fouten.length?` · LET OP, gedownload met meldingen: ${fouten.map(f=>f.t).join(' | ')}`:''))}</desc>\n`+pl.items.map(p=>`<g transform="translate(${p.x.toFixed(3)} ${p.y.toFixed(3)})">${p.body}</g>`).join('\n')+'\n</svg>'};});}
-const plaatNaam=(k,n)=>n===1?fname('svg'):fname('svg').replace(/\.svg$/,`_plaat${k}van${n}.svg`);
-/* bestandsnaam met de gebruikte maten, bijv. tinyhouse_1B_Sam_200x100x50_karton3.svg */
-const fname=ext=>['tinyhouse',S.klas.trim(),S.naam.trim(),ext==='svg'?`${S.L}x${S.W}x${S.H}_karton${S.T}`:''].filter(Boolean).join('_').replace(/[^A-Za-z0-9 _.-]/g,'').replace(/\s+/g,'_')+'.'+ext;
+    return {SW,SH,svg:`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${SW}mm" height="${SH}mm" viewBox="0 0 ${SW} ${SH}">\n<desc>${esc(`Tiny House · binnenmaat ${S.L} × ${S.W} × ${S.H} mm · karton ${S.T} mm`+(S.kerf?` · kerf ${S.kerf} mm`:'')+(S.idee.trim()?` · idee: ${S.idee.trim()}`:'')+(fouten.length?` · LET OP, gedownload met meldingen: ${fouten.map(f=>f.t).join(' | ')}`:''))}</desc>\n`+pl.items.map(p=>`<g transform="translate(${p.x.toFixed(3)} ${p.y.toFixed(3)})">${p.body}</g>`).join('\n')+'\n</svg>'};});}
+/* vaste bestandsnaam met datum en tijd, bijv. tinyhouse_2026-12-11_1430.svg */
+const stempel=()=>{const d=new Date(),t=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${t(d.getMonth()+1)}-${t(d.getDate())}_${t(d.getHours())}${t(d.getMinutes())}`;};
+const fname=(ext,st=stempel())=>`tinyhouse_${st}.${ext}`;
+const plaatNaam=(k,n,st)=>n===1?fname('svg',st):fname('svg',st).replace(/\.svg$/,`_plaat${k}van${n}.svg`);
 async function saveFile(filename,data){
   try{if(window.claude&&window.claude.use){const d=await window.claude.use('downloads');if(d){await d.save({filename,data});return 'ok';}}}catch(e){if(e&&e.code==='declined')return 'declined';}
   try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:filename.endsWith('.svg')?'image/svg+xml':'application/json'}));a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);return 'ok';}catch(e){return 'fail';}}
@@ -580,20 +552,20 @@ $('dl').addEventListener('click',async()=>{const dl=$('dl');
     tToch=setTimeout(()=>{delete dl.dataset.toch;dl.textContent='Download voor de lasersnijder';},8000);
     $('msg').textContent='Er klopt nog iets niet (zie de rode melding). Pas het eerst aan, of klik nog een keer om toch te downloaden.';return;}
   clearTimeout(tToch);delete dl.dataset.toch;dl.textContent='Download voor de lasersnijder';
-  const P=exportSVG(),n=P.length,box=$('platen');box.innerHTML='';box.hidden=true;
-  if(n===1){const st=await saveFile(plaatNaam(1,1),P[0].svg);if(st==='ok'){S.dl=true;stappen();save();}
+  const P=exportSVG(),n=P.length,box=$('platen'),st0=stempel();box.innerHTML='';box.hidden=true;
+  if(n===1){const st=await saveFile(plaatNaam(1,1,st0),P[0].svg);if(st==='ok'){S.dl=true;stappen();save();}
     $('msg').textContent=st==='ok'?'Klaar! Je bestand staat in je map Downloads. Lever het in bij je docent.':mislukt(st);return;}
   /* meer platen: één knop per plaat, zodat elke download een eigen klik is (werkt ook op iPad) */
   $('msg').textContent=`Je huisje past niet op één plaat van de lasersnijder. Het is verdeeld over ${n} platen. Download ze allemaal en lever ze samen in bij je docent.`;
   const klaar=new Set();
   P.forEach((pl,k)=>{const b=document.createElement('button');b.className='btn';b.textContent=`Plaat ${k+1} van ${n}`;
-    b.addEventListener('click',async()=>{const st=await saveFile(plaatNaam(k+1,n),pl.svg);
+    b.addEventListener('click',async()=>{const st=await saveFile(plaatNaam(k+1,n,st0),pl.svg);
       if(st!=='ok'){$('msg').textContent=mislukt(st);return;}
       klaar.add(k);b.textContent=`✓ Plaat ${k+1} van ${n}`;b.classList.add('sec');
       if(klaar.size===n){S.dl=true;stappen();save();$('msg').textContent=`Klaar! Alle ${n} platen staan bij je Downloads. Lever ze samen in bij je docent.`;}});
     box.appendChild(b);});
   box.hidden=false;});
-$('save').addEventListener('click',async()=>{const st=await saveFile(fname('json'),JSON.stringify(S));$('msg').textContent=st==='ok'?`De kopie staat in je map Downloads (${fname('json')}). Open hem later met Kopie openen.`:'De kopie bewaren lukte niet. Vraag je docent om hulp.';});
+$('save').addEventListener('click',async()=>{const nm=fname('json'),st=await saveFile(nm,JSON.stringify(S));$('msg').textContent=st==='ok'?`De kopie staat in je map Downloads (${nm}). Open hem later met Kopie openen.`:'De kopie bewaren lukte niet. Vraag je docent om hulp.';});
 $('load').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result),ns=schoon(d),anders=['L','W','H','T'].some(k=>d[k]!==undefined&&Number(d[k])!==ns[k]);pushUndo();S=ns;sel=null;pasAan();syncInputs();render();plMeet();$('msg').textContent='Kopie geopend.'+(anders?' Let op: de maten in deze kopie waren anders. De maten van je docent worden gebruikt.':'');}catch(err){$('msg').textContent='Dit bestand werkt niet. Kies het .json-bestand dat je eerder met Kopie bewaren hebt gemaakt.';}};rd.readAsText(f);e.target.value='';});
 
 /* ---------- plattegrond laden ---------- */
@@ -642,17 +614,15 @@ $('vb').addEventListener('click',()=>{pushUndo();const {L,W,T}=S,x=snap(L*0.6),y
   S.open.forEach(fix);sel=null;setTool('sel');render();zeg('Dit is een voorbeeld. Klik op Ongedaan maken om terug te gaan naar je eigen huisje.');});
 
 /* ---------- velden ---------- */
-function syncInputs(){$('naam').value=S.naam;$('klas').value=S.klas;$('idee').value=S.idee;$('sL').value=S.L;$('sW').value=S.W;$('sH').value=S.H;$('sT').value=S.T;$('sK').value=S.kerf;$('sLab').checked=S.labels;}
-$('naam').addEventListener('input',e=>{S.naam=e.target.value;checks();stappen();save();});
+function syncInputs(){$('idee').value=S.idee;$('sL').value=S.L;$('sW').value=S.W;$('sH').value=S.H;$('sT').value=S.T;$('sK').value=S.kerf;}
 $('open').addEventListener('click',()=>$('load').click());
-$('klas').addEventListener('input',e=>{S.klas=e.target.value;save();});
 $('idee').addEventListener('input',e=>{S.idee=e.target.value.slice(0,100);save();});
 /* een project van buiten (reservekopie of localStorage) controleren en opnieuw opbouwen:
    alleen bekende velden, getallen als getal, rechte muren binnen de vloer, bekende muren en
    types voor openingen. Zo kan een aangepast .json-bestand geen code of onzinmaten binnensmokkelen. */
 function schoon(d){if(!d||typeof d!=='object'||!Array.isArray(d.inner)||!Array.isArray(d.open))throw new Error('geen project');
   const m=urlMaten(),getal=v=>(typeof v==='number'||typeof v==='string')&&v!==''?Number(v):NaN,
-    s={...m,naam:String(d.naam??'').slice(0,60),klas:String(d.klas??'').slice(0,12),idee:String(d.idee??'').slice(0,100),inner:[],open:[],sketch:goedPlaatje(d.sketch),pl:null,op:Number.isFinite(+d.op)&&d.op!==null&&d.op!==''?clamp(+d.op,0.15,1):0.6,v3d:d.v3d===true,dl:false,nid:1},ids=new Set();
+    s={...m,idee:String(d.idee??'').slice(0,100),inner:[],open:[],sketch:goedPlaatje(d.sketch),pl:null,op:Number.isFinite(+d.op)&&d.op!==null&&d.op!==''?clamp(+d.op,0.15,1):0.6,v3d:d.v3d===true,dl:false,nid:1},ids=new Set();
   d.inner.forEach(w=>{if(!w||!Array.isArray(w.a)||!Array.isArray(w.b))return;const id=getal(w.id);let a=w.a.slice(0,2).map(getal),b=w.b.slice(0,2).map(getal);
     if(!Number.isInteger(id)||id<1||ids.has(id)||a.length<2||b.length<2||![...a,...b].every(Number.isFinite))return;
     const hz=a[1]===b[1];if(!hz&&a[0]!==b[0])return;
@@ -674,11 +644,10 @@ function schoon(d){if(!d||typeof d!=='object'||!Array.isArray(d.inner)||!Array.i
 /* na een maatwijziging: muren die niet meer passen weghalen, openingen bijstellen. Geeft het aantal weggehaalde muren. */
 function pasAan(){const n=S.inner.length;S.inner=S.inner.filter(m=>m.b[0]<=S.L&&m.b[1]<=S.W);S.open=S.open.filter(o=>!isInner(o.wall)||innerOf(o.wall));S.open.forEach(fix);return n-S.inner.length;}
 /* maten uit de link toepassen; geeft true als er iets veranderde */
-function matenUitLink(){const m=urlMaten(),anders=['L','W','H','T','kerf','labels'].some(k=>S[k]!==m[k]);Object.assign(S,m);pasAan();return anders;}
+function matenUitLink(){const m=urlMaten(),anders=['L','W','H','T','kerf'].some(k=>S[k]!==m[k]);Object.assign(S,m);pasAan();return anders;}
 [['sL','L',80,400,1],['sW','W',60,250,1],['sH','H',30,120,1],['sT','T',1,6,0.1]].forEach(([id,k,a,b,st])=>$(id).addEventListener('change',e=>{pushUndo();S[k]=+(Math.round(clamp(+e.target.value||S[k],a,b)/st)*st).toFixed(1);
   pasAan();zetURL();syncInputs();render();}));
 $('sK').addEventListener('change',e=>{const v=parseFloat(e.target.value);S.kerf=+(Math.round(clamp(Number.isFinite(v)?v:0,0,0.5)/0.05)*0.05).toFixed(2);zetURL();syncInputs();render();});
-$('sLab').addEventListener('change',e=>{S.labels=e.target.checked;zetURL();render();});
 $('kopieer').addEventListener('click',async()=>{const l=leerlingLink(false),b=$('kopieer');let ok=false;
   try{await navigator.clipboard.writeText(l);ok=true;}catch(err){const i=$('link');i.focus();i.select();try{ok=document.execCommand('copy');}catch(e2){}}
   b.textContent=ok?'✓ Link gekopieerd':'Kopiëren lukte niet: kopieer de link hieronder';setTimeout(()=>{b.textContent='Kopieer link voor leerlingen';},2500);});

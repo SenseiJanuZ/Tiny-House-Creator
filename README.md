@@ -33,7 +33,7 @@ andere websites (geen CDN, geen Google Fonts) en werkt lokaal ook zonder interne
   per 90° draaien en aan elke kant bijsnijden. De foto zelf blijft heel: "Terug naar begin" zet alles terug. De plattegrond komt niet in het snijbestand, wel in de kopie (.json). Hij wordt verkleind tot max. 1400 px,
   blijft op het apparaat en hoort niet bij Ongedaan maken.
 - **Bekijk een voorbeeld** laadt een kant-en-klaar huisje (terug met Ongedaan maken).
-- **Uitdagingen** voor snelle leerlingen, en een veld **Wat is jouw idee?** (komt op de vloer en in het bestand).
+- Een veld **Wat is jouw idee?**: komt in de beschrijving (`<desc>`) van het snijbestand.
 - **3D**: draaien, zoomen en de muren omhoog klappen. "VOOR" staat bij de voorwand; wat gekozen is, is geel.
 
 ## Leerdoelen
@@ -46,17 +46,18 @@ De app oefent:
 
 ## Lesopzet (voorstel)
 1. **Les 1**: een uitslag van papier vouwen. Koppel dat aan de schuifregelaar "Muren omhoog klappen".
-2. **Les 2**: ontwerpen in de app. Begin eventueel met "Bekijk een voorbeeld". Snelle leerlingen doen de uitdagingen.
-3. **Les 3**: snijden en bouwen. De bestandsnaam zegt van wie het is, de onderdelen zijn gegraveerd.
+2. **Les 2**: ontwerpen in de app. Begin eventueel met "Bekijk een voorbeeld". 
+3. **Les 3**: snijden en bouwen. Bestanden heten `tinyhouse_datum_tijd.svg`: laat leerlingen het bestand bij het inleveren
+   een naam geven (of inleveren via Teams/Magister, dan zie je van wie het is).
 4. **Les 4**: terugkijken. Klopt het 3D-beeld met het echte huisje? Wat zou je anders doen?
 
 ## Snijbestand
 - Rood (#FF0000): snijden.
-- Blauw (#0000FF): graveren of scoren (namen, labels, lijmlijnen voor binnenmuren).
+- Er wordt niets gegraveerd: het bestand bevat alleen rode snijlijnen.
 - Binnenmaat standaard 194 × 98 × 50 mm, karton 3 mm. De maten komen uit de link
   (zie "Maten instellen").
-- De gebruikte maten staan in de bestandsnaam (`tinyhouse_1B_Sam_194x98x50_karton3.svg`),
-  in het gegraveerde vloerlabel en in de `<desc>` van het SVG-bestand.
+- Bestanden hebben een vaste naam met datum en tijd: `tinyhouse_2026-12-11_1430.svg` (en `.json` voor een kopie).
+  De gebruikte maten (en het idee van de leerling) staan in de `<desc>` van het SVG-bestand.
 - Past het niet op één plaat van de P2S (600 × 308 mm), dan krijgt de leerling één
   bestand per plaat (`…_plaat1van2.svg`, `…_plaat2van2.svg`).
 - Vingerverbindingen: ongeveer 22 mm per vinger, altijd een oneven aantal.
@@ -64,14 +65,12 @@ De app oefent:
 - Onder een deur loopt de vloerrand dicht door (een drempel zonder gaatjes).
 - Een binnenmuur die tegen een andere binnenmuur stopt, sluit op het karton aan (niet op het midden).
 - Kerf-compensatie (optioneel, `kerf` in de link): buitenranden schuiven kerf/2 naar buiten en gaten kerf/2 naar binnen.
-- Graveren gaat uit met `labels=0`. Een collega graveert bewust niets, omdat graveren op 3 mm karton heet kan worden.
-  Probeer het eerst op een restje karton.
 
 ## Maten instellen (docent)
 Leerlingen werken op hun eigen apparaat, dus de maten staan in de link die je deelt:
 
 ```
-https://tiny-house-creator.vercel.app/?L=194&W=98&H=50&T=3&labels=1
+https://tiny-house-creator.vercel.app/?L=194&W=98&H=50&T=3
 ```
 
 | Parameter | Betekenis | Standaard | Bereik |
@@ -81,7 +80,6 @@ https://tiny-house-creator.vercel.app/?L=194&W=98&H=50&T=3&labels=1
 | `H` | binnenhoogte (mm) | 50 | 30–120 |
 | `T` | kartondikte (mm) | 3 | 1–6 |
 | `kerf` | wat de laser wegbrandt (mm); alleen invullen als de vingers te los zitten | 0 | 0–0,5 |
-| `labels` | namen en lijmlijnen graveren (`1` aan, `0` uit) | 1 | |
 
 - Ontbreekt een parameter, dan geldt de standaardwaarde. De link wint altijd van wat op het
   apparaat bewaard is, ook bij het openen van een kopie.
@@ -92,7 +90,8 @@ https://tiny-house-creator.vercel.app/?L=194&W=98&H=50&T=3&labels=1
 ## Opslag
 Het project wordt automatisch bewaard in de browser (localStorage, sleutel `tinyhouse-v1`).
 Met "Kopie bewaren" en "Kopie openen" gaat het via een .json bestand.
-Naam, klas en idee horen niet bij Ongedaan maken: wat je typt blijft staan.
+Het idee hoort niet bij Ongedaan maken: wat je typt blijft staan.
+Oude projecten en links met naam, klas of `labels` openen gewoon; die velden worden genegeerd.
 
 ## Werkt op
 Chrome, Edge, Safari en Firefox, ook op oudere iPads en Chromebooks (die krijgen alleen geen donkere modus).
