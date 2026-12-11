@@ -16,6 +16,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#f4efe6,#14201a);--ink:light-dark(#1f2a24,#e9efe9);--mat:light-dark(#2f6b4f,#1d4a36);--matl:light-dark(#3f7d60,#2a5c45);--card:light-dark(#d9b383,#b9935f);--cardd:light-dark(#9c7444,#6e5130);--red:#e8352b;--blue:#2a6fdb;--door:#e0682b;--panel:light-dark(#fffdf8,#1c2a23);--line:light-dark(#d9d1c2,#2f4238);--mut:light-dark(#5d6a62,#a8b5ad)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:"Baloo 2",Nunito,sans-serif;font-weight:700;line-height:1.1;margin:0}
 button,input,select{font:inherit;font-size:16px}
@@ -129,6 +130,7 @@ details summary{cursor:pointer;font-weight:700;min-height:32px}
       </div>
       <p class="small" style="margin:8px 0 0">Je werk wordt vanzelf bewaard op dit apparaat.</p>
       <p class="small" id="msg" aria-live="polite"></p>
+      <div class="row" id="platen" hidden></div>
       <details style="margin-top:8px">
         <summary>Instellingen docent</summary>
         <div class="row" style="margin-top:8px">
@@ -162,7 +164,7 @@ const OUTER=['back','right','front','left'];
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
 /* één stap terug: kopie van S vlak vóór de laatste wijziging */
 let vorige=null;
-const pushUndo=()=>{vorige=JSON.stringify(S);S.dl=false;};
+const pushUndo=()=>{vorige=JSON.stringify(S);S.dl=false;$('platen').hidden=true;};
 /* stappenbalk: vink af wat klaar is */
 function stappen(){const ok=[!!S.naam.trim(),S.inner.length>0,S.open.length>0,!!S.v3d,!!S.dl];
   document.querySelectorAll('#steps li').forEach((li,i)=>{li.classList.toggle('klaar',ok[i]);li.querySelector('b').textContent=ok[i]?'✓':i+1;
@@ -359,17 +361,36 @@ function exportSVG(){const {L,W,H,T}=S,lab=S.labels,who=esc((S.naam.trim()||'naa
     if(lab){b+=`<text x="${X(len/2)}" y="${Y(H-6)}" font-family="Arial" font-size="3.5" text-anchor="middle" fill="#0000ff">${who} · ${esc(wname(w))} · binnen</text>`;
       junctions().filter(j=>j.wall===w).forEach(j=>{b+=`<rect x="${X(j.u-T/2)}" y="${Y(H-10)}" width="${T}" height="${H-10}" fill="none" stroke="#0000ff" stroke-width="0.1"/>`;});}
     pieces.push({w:u1-u0,h:H-vlo,body:b});});
-  const MAXW=590,gap=4;let x=5,y=5,rowH=0,maxX=0;
-  pieces.forEach(p=>{if(x+p.w>MAXW&&x>5){x=5;y+=rowH+gap;rowH=0;}p.x=x;p.y=y;x+=p.w+gap;rowH=Math.max(rowH,p.h);maxX=Math.max(maxX,p.x+p.w);});
-  const SW=Math.ceil(maxX+5),SH=Math.ceil(y+rowH+5);
-  return {svg:`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${SW}mm" height="${SH}mm" viewBox="0 0 ${SW} ${SH}">\n`+pieces.map(p=>`<g transform="translate(${p.x.toFixed(3)} ${p.y.toFixed(3)})">${p.body}</g>`).join('\n')+'\n</svg>',SW,SH};}
+  /* indelen op platen van de xTool P2S (600 × 308 mm) met 5 mm rand en wat speling:
+     hoogste onderdelen eerst, elk onderdeel op de eerste plaat waar het nog past */
+  const MAXW=590,MAXH=298,gap=4,platen=[];
+  pieces.map((p,i)=>({p,i})).sort((a,b)=>b.p.h-a.p.h||a.i-b.i).forEach(({p})=>{
+    const inRij=q=>q.x+p.w<=MAXW&&q.y+p.h<=MAXH,nieuweRij=q=>q.y+q.rowH+gap+p.h<=MAXH;
+    let pl=platen.find(q=>inRij(q)||nieuweRij(q));
+    if(!pl){pl={x:5,y:5,rowH:0,items:[]};platen.push(pl);}
+    if(!inRij(pl)){pl.x=5;pl.y+=pl.rowH+gap;pl.rowH=0;}
+    p.x=pl.x;p.y=pl.y;pl.items.push(p);pl.x+=p.w+gap;pl.rowH=Math.max(pl.rowH,p.h);});
+  return platen.map(pl=>{const SW=Math.ceil(Math.max(...pl.items.map(p=>p.x+p.w))+5),SH=Math.ceil(Math.max(...pl.items.map(p=>p.y+p.h))+5);
+    return {SW,SH,svg:`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${SW}mm" height="${SH}mm" viewBox="0 0 ${SW} ${SH}">\n`+pl.items.map(p=>`<g transform="translate(${p.x.toFixed(3)} ${p.y.toFixed(3)})">${p.body}</g>`).join('\n')+'\n</svg>'};});}
+const plaatNaam=(k,n)=>n===1?fname('svg'):fname('svg').replace(/\.svg$/,`_plaat${k}van${n}.svg`);
 const fname=ext=>('tinyhouse_'+(S.klas.trim()+'_'+S.naam.trim()).replace(/^_|_$/g,'')).replace(/[^A-Za-z0-9 _.-]/g,'').replace(/\s+/g,'_')+'.'+ext;
 async function saveFile(filename,data){
   try{if(window.claude&&window.claude.use){const d=await window.claude.use('downloads');if(d){await d.save({filename,data});return 'ok';}}}catch(e){if(e&&e.code==='declined')return 'declined';}
   try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:filename.endsWith('.svg')?'image/svg+xml':'application/json'}));a.download=filename;document.body.appendChild(a);a.click();a.remove();return 'ok';}catch(e){return 'fail';}}
-$('dl').addEventListener('click',async()=>{const r=exportSVG();const st=await saveFile(fname('svg'),r.svg);
-  if(st==='ok'){S.dl=true;stappen();save();}
-  $('msg').textContent=st==='ok'?`Klaar! Je bestand staat bij je Downloads: ${fname('svg')}.${r.SH>308||r.SW>600?' Let op: je huisje past niet op één plaat van de lasersnijder. Laat dit aan je docent zien.':''} Lever het in bij je docent.`:st==='declined'?'Downloaden geannuleerd.':'Downloaden lukte niet. Vraag je docent om hulp.';});
+const mislukt=st=>st==='declined'?'Downloaden geannuleerd.':'Downloaden lukte niet. Vraag je docent om hulp.';
+$('dl').addEventListener('click',async()=>{const P=exportSVG(),n=P.length,box=$('platen');box.innerHTML='';box.hidden=true;
+  if(n===1){const st=await saveFile(plaatNaam(1,1),P[0].svg);if(st==='ok'){S.dl=true;stappen();save();}
+    $('msg').textContent=st==='ok'?`Klaar! Je bestand staat bij je Downloads: ${plaatNaam(1,1)}. Lever het in bij je docent.`:mislukt(st);return;}
+  /* meer platen: één knop per plaat, zodat elke download een eigen klik is (werkt ook op iPad) */
+  $('msg').textContent=`Je huisje past niet op één plaat van de lasersnijder. Het is verdeeld over ${n} platen. Download ze allemaal en lever ze samen in bij je docent.`;
+  const klaar=new Set();
+  P.forEach((pl,k)=>{const b=document.createElement('button');b.className='btn';b.textContent=`Plaat ${k+1} van ${n}`;
+    b.addEventListener('click',async()=>{const st=await saveFile(plaatNaam(k+1,n),pl.svg);
+      if(st!=='ok'){$('msg').textContent=mislukt(st);return;}
+      klaar.add(k);b.textContent=`✓ Plaat ${k+1} van ${n}`;b.classList.add('sec');
+      if(klaar.size===n){S.dl=true;stappen();save();$('msg').textContent=`Klaar! Alle ${n} platen staan bij je Downloads. Lever ze samen in bij je docent.`;}});
+    box.appendChild(b);});
+  box.hidden=false;});
 $('save').addEventListener('click',async()=>{const st=await saveFile(fname('json'),JSON.stringify(S));$('msg').textContent=st==='ok'?`Reservekopie staat bij je Downloads: ${fname('json')}. Open hem later met Reservekopie openen.`:'De reservekopie lukte niet. Vraag je docent om hulp.';});
 $('load').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result);if(!Array.isArray(d.inner)||!Array.isArray(d.open))throw 0;pushUndo();S=Object.assign(S,d);S.sketch=null;sel=null;syncInputs();render();$('msg').textContent='Reservekopie geopend.';}catch(err){$('msg').textContent='Dit bestand werkt niet. Kies het .json-bestand dat je eerder met Reservekopie maken hebt gemaakt.';}};rd.readAsText(f);e.target.value='';});
 
