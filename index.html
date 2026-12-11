@@ -348,17 +348,24 @@ function checks(){const r=[],T=S.T;
   $('warn').innerHTML=r.length?r.map(t=>`<li>${esc(t)}</li>`).join(''):'<li class="ok">Alles ziet er goed uit. Je kunt het snijbestand downloaden.</li>';}
 
 /* ---------- export ---------- */
-function exportSVG(){const {L,W,H,T}=S,lab=S.labels,who=esc((S.naam.trim()||'naamloos')+(S.klas.trim()?' '+S.klas.trim():''));
+/* gegraveerde tekst moet binnen het onderdeel blijven: kies de langste versie die past.
+   Breedte echt gemeten in Arial (of een even brede vervanger), met 8 % speling.
+   Past zelfs de kortste niet, dan wordt die samengedrukt. */
+const tekstMm=(()=>{const c=document.createElement('canvas').getContext('2d');c.font='35px Arial, Arimo, "Liberation Sans", Helvetica, sans-serif';return t=>c.measureText(t).width/10;})();
+function graveer(versies,ruimte,x,y,anchor){const t=versies.find(v=>tekstMm(v)*1.08<=ruimte),tt=t||versies[versies.length-1];
+  return `<text x="${x}" y="${y}" font-family="Arial" font-size="3.5"${anchor?` text-anchor="${anchor}"`:''}${t?'':` textLength="${ruimte.toFixed(1)}" lengthAdjust="spacingAndGlyphs"`} fill="#0000ff">${esc(tt)}</text>`;}
+function exportSVG(){const {L,W,H,T}=S,lab=S.labels,wie=(S.naam.trim()||'naamloos')+(S.klas.trim()?' '+S.klas.trim():'');
   const pieces=[];
   const fp=floorShape();let fs='';
   if(lab){S.inner.forEach(m=>{const hz=m.a[1]===m.b[1];fs+=`<rect x="${(hz?m.a[0]:m.a[0]-T/2)+T}" y="${(hz?m.a[1]-T/2:m.a[1])+T}" width="${hz?m.b[0]-m.a[0]:T}" height="${hz?T:m.b[1]-m.a[1]}" fill="none" stroke="#0000ff" stroke-width="0.1"/>`;});
-    fs+=`<text x="${T+4}" y="${W+T-4}" font-family="Arial" font-size="3.5" fill="#0000ff">${who} · vloer · deze kant = voorwand</text>`;}
+    fs+=graveer([`${wie} · vloer · deze kant = voorwand`,`${wie} · vloer`,'vloer · voorwand','vloer'],L-8,T+4,W+T-4);}
   pieces.push({w:L+2*T,h:W+2*T,body:`<path d="M${fp.map(([x,y])=>`${(x+T).toFixed(3)},${(y+T).toFixed(3)}`).join('L')}Z" fill="none" stroke="#ff0000" stroke-width="0.1"/>`+fs});
   allWalls().forEach(w=>{const sh=wallShape(w),len=wlen(w),inner=isInner(w),u0=Math.min(...sh.map(p=>p[0])),u1=Math.max(...sh.map(p=>p[0])),vlo=inner?0:-T;
     const X=u=>(u-u0).toFixed(3),Y=v=>(H-v).toFixed(3);
     let b=`<path d="M${sh.map(([u,v])=>X(u)+','+Y(v)).join('L')}Z" fill="none" stroke="#ff0000" stroke-width="0.1"/>`;
     windowsOn(w).forEach(o=>{b+=`<rect x="${X(o.u)}" y="${Y(o.vb+o.h)}" width="${o.w}" height="${o.h}" fill="none" stroke="#ff0000" stroke-width="0.1"/>`;});
-    if(lab){b+=`<text x="${X(len/2)}" y="${Y(H-6)}" font-family="Arial" font-size="3.5" text-anchor="middle" fill="#0000ff">${who} · ${esc(wname(w))} · binnen</text>`;
+    if(lab){const kort=inner?'B'+(iIndex(+w.slice(2))+1):wname(w);
+      b+=graveer([`${wie} · ${wname(w)} · binnen`,`${wie} · ${kort}`,kort],len-4,X(len/2),Y(H-6),'middle');
       junctions().filter(j=>j.wall===w).forEach(j=>{b+=`<rect x="${X(j.u-T/2)}" y="${Y(H-10)}" width="${T}" height="${H-10}" fill="none" stroke="#0000ff" stroke-width="0.1"/>`;});}
     pieces.push({w:u1-u0,h:H-vlo,body:b});});
   /* indelen op platen van de xTool P2S (600 × 308 mm) met 5 mm rand en wat speling:
