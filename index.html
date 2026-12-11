@@ -54,6 +54,8 @@ main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;p
 .btn.sec{background:transparent;color:var(--ink);border:2px solid var(--line)}
 .btn.red{background:var(--red)}
 .btn:disabled{opacity:.45;cursor:default}
+.welkom{background:light-dark(#e3f3e9,#1d3427);border:2px solid var(--mat);border-radius:12px;padding:12px 14px;margin-bottom:14px}
+.welkom p{margin:0 0 10px;font-size:17px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
 label.f{display:flex;flex-direction:column;font-size:14px;font-weight:600;gap:3px}
 label.f input,label.f select{min-height:40px;border:2px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--panel);color:var(--ink);width:100%}
@@ -67,7 +69,11 @@ details summary{cursor:pointer;font-weight:700;min-height:32px}
 .small{font-size:13px;color:var(--mut)}
 </style>
 <main>
-  <section class="box">
+  <section class="box" id="editor">
+    <div class="welkom" id="welkom" hidden>
+      <p id="welkomTekst"></p>
+      <div class="row"><button class="btn" id="verder">Ja, verder</button><button class="btn sec" id="nieuw">Nee, begin nieuw</button></div>
+    </div>
     <div class="row" style="margin-bottom:12px">
       <label class="f" style="flex:2 1 180px">Naam<input id="naam" autocomplete="off" placeholder="Voornaam Achternaam"></label>
       <label class="f" style="flex:1 1 90px">Klas<input id="klas" autocomplete="off" placeholder="1B"></label>
@@ -381,6 +387,14 @@ function build3d(){if(!R&&!init3d())return;const {L,W,H,T}=S,root=R.root,mt=MAT(
 function fold(){if(!R)return;const f=+$('fold').value,a=(1-f)*Math.PI/2;R.walls.forEach(w=>{w.g.rotation[w.ax]=w.sg*a;});R.inner.forEach(g=>{g.scale.y=Math.max(0.01,Math.min(1,f*1.25-0.25));g.visible=f>0.25;});}
 $('fold').addEventListener('input',fold);
 
+/* gedeelde apparaten: staat er al een huisje, vraag of je daarmee verder wilt */
+if(S.naam.trim()||S.inner.length||S.open.length){
+  const k=S.klas.trim();
+  $('welkomTekst').innerHTML=S.naam.trim()?`Ga verder met het huisje van <b>${esc(S.naam.trim())}${k?' ('+esc(k)+')':''}</b>?`:'Er staat al een huisje op dit apparaat. Wil je daarmee verder?';
+  $('welkom').hidden=false;}
+$('verder').addEventListener('click',()=>{$('welkom').hidden=true;});
+$('nieuw').addEventListener('click',()=>{pushUndo();S.naam='';S.klas='';S.inner=[];S.open=[];sel=null;$('welkom').hidden=true;syncInputs();render();
+  zeg('Nieuw huisje. Per ongeluk? Klik op Ongedaan maken.');$('naam').focus();});
 syncInputs();setTool('sel');render();
 window.addEventListener('load',()=>{if(!R)build3d();if(!window.THREE)$('three').innerHTML='<p class="small" style="padding:12px">3D kon niet laden. Controleer de internetverbinding. De bouwplaat en het downloaden werken gewoon.</p>';});
 }
