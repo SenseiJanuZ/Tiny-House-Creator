@@ -85,6 +85,7 @@ label.f input,label.f select{min-height:40px;border:2px solid var(--line);border
 #warn li.tip{background:#eef2f6;background:light-dark(#eef2f6,#1f2a33)}
 .fout{background:#fde8e6;background:light-dark(#fde8e6,#3a1f1c);border-left:4px solid var(--red);padding:8px 12px;margin:0 0 10px;font-size:15px;font-weight:600}
 .stap{display:flex;gap:4px;align-items:stretch}.stap input{flex:1 1 60px}
+.plpaneel{border:2px solid #ffcf33;border-radius:12px;padding:10px 12px;margin-top:10px}
 .pm{min-width:44px;padding:0 8px;font-size:20px;line-height:1}
 details summary{cursor:pointer;font-weight:700;min-height:32px}
 .small{font-size:13px;color:var(--mut)}
@@ -107,8 +108,29 @@ details summary{cursor:pointer;font-weight:700;min-height:32px}
     <p class="small" id="schaal" style="margin:6px 0 0"></p>
     <div class="row" style="margin-top:10px">
       <button class="btn sec" id="plLaden">Plattegrond laden</button><input id="plBestand" type="file" accept="image/*" hidden>
-      <label class="f" id="plDoor" style="flex:1 1 160px" hidden>Plattegrond zichtbaar<input id="plOp" type="range" min="0.15" max="1" step="0.05"></label>
-      <button class="btn sec" id="plWeg" hidden>Plattegrond weghalen</button>
+      <button class="btn sec" id="plOpen" aria-expanded="false" aria-controls="plPaneel" hidden>Plattegrond aanpassen</button>
+    </div>
+    <div class="plpaneel" id="plPaneel" hidden>
+      <p class="small" style="margin:0 0 8px">Sleep de plattegrond op de vloer om hem te verschuiven.</p>
+      <div class="row">
+        <button class="btn sec" id="plDraai">↻ Draai 90°</button>
+        <button class="btn sec" id="plReset">Terug naar begin</button>
+        <button class="btn sec" id="plWeg">Plattegrond weghalen</button>
+        <button class="btn" id="plKlaar">Klaar</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label class="f" style="flex:1 1 160px><span>Grootte <span id="plSv"></span></span><input id="plS" type="range" min="0.3" max="4" step="0.05"></label>
+        <label class="f" style="flex:1 1 160px><span>Zichtbaar <span id="plOv"></span></span><input id="plOp" type="range" min="0.15" max="1" step="0.05"></label>
+      </div>
+      <fieldset style="border:1px solid var(--line);border-radius:10px;margin:8px 0 0;padding:6px 12px 10px">
+        <legend class="small" style="font-weight:700">Bijsnijden</legend>
+        <div class="row">
+          <label class="f" style="flex:1 1 120px">Links<input type="range" data-zijde="3" min="0" max="0.45" step="0.01"></label>
+          <label class="f" style="flex:1 1 120px">Rechts<input type="range" data-zijde="1" min="0" max="0.45" step="0.01"></label>
+          <label class="f" style="flex:1 1 120px">Boven<input type="range" data-zijde="0" min="0" max="0.45" step="0.01"></label>
+          <label class="f" style="flex:1 1 120px">Onder<input type="range" data-zijde="2" min="0" max="0.45" step="0.01"></label>
+        </div>
+      </fieldset>
     </div>
     <div class="row" style="margin-top:10px">
       <button class="btn sec" id="undo" disabled>Ongedaan maken</button>
@@ -183,10 +205,10 @@ details summary{cursor:pointer;font-weight:700;min-height:32px}
 <script>
 {
 const KEY='tinyhouse-v1', G=4, M=5;
-let S={naam:'',klas:'',idee:'',L:194,W:98,H:50,T:3,kerf:0,labels:true,inner:[],open:[],sketch:null,op:0.6,nid:1};
+let S={naam:'',klas:'',idee:'',L:194,W:98,H:50,T:3,kerf:0,labels:true,inner:[],open:[],sketch:null,pl:null,op:0.6,nid:1};
 /* bewaard project pas na controle overnemen (zie schoon), onderaan bij het opstarten */
 let opgeslagen=null;try{opgeslagen=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){}
-let tool='sel',sel=null,drag=null,toonProps=false,lenMsg='',lastSel='';
+let plModus=false,tool='sel',sel=null,drag=null,toonProps=false,lenMsg='',lastSel='';
 const $=id=>document.getElementById(id), ed=$('ed');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
@@ -204,7 +226,7 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));return true;}cat
 /* ongedaan maken: kopieën van S vlak vóór de laatste 10 wijzigingen */
 let stapel=[];
 const bewaar=json=>{stapel.push(json);if(stapel.length>10)stapel.shift();S.dl=false;$('platen').hidden=true;};
-const kopie=()=>JSON.stringify(S,(k,v)=>k==='sketch'?undefined:v);
+const kopie=()=>JSON.stringify(S,(k,v)=>k==='sketch'||k==='pl'?undefined:v);
 const pushUndo=()=>bewaar(kopie());
 /* stappenbalk: vink af wat klaar is */
 function stappen(){const ok=[!!S.naam.trim(),S.inner.length>0,S.open.length>0,!!S.v3d,!!S.dl];
@@ -296,7 +318,10 @@ function render(){
   for(let gy=10;gy<W;gy+=10)s+=`<line x1="0" y1="${gy}" x2="${L}" y2="${gy}" stroke="var(--cardd)" stroke-width="0.15" opacity=".6" pointer-events="none"/>`;
   s+=`<text x="${L/2}" y="${W/2}" font-size="6" text-anchor="middle" fill="var(--cardd)" opacity=".7" pointer-events="none">vloer ${L} × ${W}</text>`;
   /* eigen plattegrond als onderlegger: past binnen de vloer zonder uitrekken, komt niet in het snijbestand */
-  if(S.sketch)s+=`<image href="${esc(S.sketch)}" x="0" y="0" width="${L}" height="${W}" preserveAspectRatio="xMidYMid meet" opacity="${S.op}" pointer-events="none"/>`;
+  if(S.sketch&&S.pl){const P=S.pl,c=P.c,cw=P.w*(1-c.l-c.r),ch=P.h*(1-c.t-c.b),[dw,dh]=P.rot%180?[ch,cw]:[cw,ch],k=Math.min(L/dw,W/dh)*P.s,pe=plModus?`data-pl="1" style="cursor:move"`:'pointer-events="none"';
+    /* bijsnijden met een viewBox, draaien en schalen met een transform; alles blijft binnen de vloer */
+    s+=`<clipPath id="vloerclip"><rect x="0" y="0" width="${L}" height="${W}"/></clipPath><g clip-path="url(#vloerclip)"><g transform="translate(${P.cx} ${P.cy}) rotate(${P.rot}) scale(${k})"><svg x="${-cw/2}" y="${-ch/2}" width="${cw}" height="${ch}" viewBox="${c.l*P.w} ${c.t*P.h} ${cw} ${ch}" overflow="hidden" opacity="${S.op}"><image href="${esc(S.sketch)}" width="${P.w}" height="${P.h}" ${pe}/></svg>`+
+      (plModus?`<rect x="${-cw/2}" y="${-ch/2}" width="${cw}" height="${ch}" fill="transparent" stroke="#ffcf33" stroke-width="2" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" ${pe}/>`:'')+`</g></g>`;}
   /* buitenmuren */
   OUTER.forEach(wl=>{
     s+=`<polygon points="${pts(wl,wallShape(wl))}" fill="var(--card)" stroke="var(--red)" stroke-width="0.5"/>`;
@@ -341,7 +366,7 @@ function render(){
   if(drag&&drag.k==='new'&&drag.b){const [a,b]=drag.b;s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#ffcf33" stroke-width="${T}" stroke-linecap="square" opacity=".9" pointer-events="none"/>`;}
   ed.innerHTML=s;
   $('undo').disabled=!stapel.length;stappen();
-  $('plDoor').hidden=$('plWeg').hidden=!S.sketch;$('plLaden').textContent=S.sketch?'Andere plattegrond':'Plattegrond laden';$('plOp').value=S.op;
+  plSync();
   $('maten').textContent=`Maten van je docent: ${fmt(L/10)} × ${fmt(W/10)} cm en ${fmt(H/10)} cm hoog, karton ${fmt(T)} mm.`;
   $('schaal').textContent=`Elk hokje is 1 cm. Je huisje wordt ${fmt(L/10)} cm lang, ${fmt(W/10)} cm breed en ${fmt(H/10)} cm hoog.`;if(DOCENT)$('link').value=leerlingLink(false);
   props();if(!drag)save();queue3d();
@@ -376,6 +401,7 @@ document.querySelectorAll('.tool').forEach(b=>b.addEventListener('click',()=>set
 ed.addEventListener('pointerdown',e=>{
   const p=svgPt(e),t=e.target;
   zeg(hintVoor(tool));/* oude foutmelding weg; een nieuwe fout overschrijft dit */
+  if(t.dataset.pl&&S.pl){drag={k:'pl',p0:[p.x,p.y],c0:[S.pl.cx,S.pl.cy]};ed.setPointerCapture(e.pointerId);zeg('Sleep de plattegrond naar de goede plek.');return;}
   if(t.dataset.flip){const m=iw(+t.dataset.flip);if(m){pushUndo();m.flip=!m.flip;sel={k:'m',id:m.id};render();}return;}
   if(tool==='sel'){const oud=JSON.stringify(sel);
     if(t.dataset.end&&sel&&sel.k==='m'){const m=iw(sel.id);if(m){drag={k:'end',m,end:t.dataset.end,voor:kopie(),was:JSON.stringify([m.a,m.b])};ed.setPointerCapture(e.pointerId);render();}return;}
@@ -393,6 +419,7 @@ ed.addEventListener('pointerdown',e=>{
   zeg(`${d?'Deur':'Raam'} gezet op ${wzin(h.w)}! Sleep ${d?'hem':'het'} om te verschuiven. Met − en + maak je ${d?'hem':'het'} groter of kleiner.`);
 });
 ed.addEventListener('pointermove',e=>{if(!drag)return;const p=svgPt(e);
+  if(drag.k==='pl'){S.pl.cx=clamp(drag.c0[0]+p.x-drag.p0[0],0,S.L);S.pl.cy=clamp(drag.c0[1]+p.y-drag.p0[1],0,S.W);render();return;}
   if(drag.k==='mv'){/* pas schuiven na 4 px, zodat een tik op een iPad de muur niet verplaatst */
     if(!drag.los){if(Math.hypot(e.clientX-drag.c0[0],e.clientY-drag.c0[1])<4)return;drag.los=true;}
     const m=drag.m,hz=isHz(m),k=hz?0:1,q=1-k,E=hz?S.L:S.W,F=hz?S.W:S.L,d=[p.x-drag.p0[0],p.y-drag.p0[1]];
@@ -434,7 +461,7 @@ function pijl(e){const DIR={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],Arr
   else{const o=S.open.find(q=>q.id===sel.id);if(!o)return;const [u0,v0]=fromNet(o.wall,0,0),[u1,v1]=fromNet(o.wall,dx,dy);
     o.u+=u1-u0;if(o.type==='raam')o.vb+=v1-v0;}
   S.open.forEach(fix);render();}
-function undo(){if(!stapel.length)return;const d=JSON.parse(stapel.pop());/* naam, klas en idee typ je zelf: die blijven staan */d.naam=S.naam;d.klas=S.klas;d.idee=S.idee;d.sketch=S.sketch;d.op=S.op;S=Object.assign(S,d);sel=null;zetURL();syncInputs();render();zeg('Teruggezet zoals het was.');}
+function undo(){if(!stapel.length)return;const d=JSON.parse(stapel.pop());/* naam, klas en idee typ je zelf: die blijven staan */d.naam=S.naam;d.klas=S.klas;d.idee=S.idee;d.sketch=S.sketch;d.op=S.op;d.pl=S.pl;S=Object.assign(S,d);sel=null;zetURL();syncInputs();render();zeg('Teruggezet zoals het was.');}
 $('undo').addEventListener('click',undo);
 function del(){if(!sel)return;pushUndo();if(sel.k==='o')S.open=S.open.filter(o=>o.id!==sel.id);else{S.inner=S.inner.filter(m=>m.id!==sel.id);S.open=S.open.filter(o=>o.wall!=='i:'+sel.id);}sel=null;render();zeg('Verwijderd. Per ongeluk? Klik op Ongedaan maken.');}
 
@@ -567,7 +594,7 @@ $('dl').addEventListener('click',async()=>{const dl=$('dl');
     box.appendChild(b);});
   box.hidden=false;});
 $('save').addEventListener('click',async()=>{const st=await saveFile(fname('json'),JSON.stringify(S));$('msg').textContent=st==='ok'?`De kopie staat in je map Downloads (${fname('json')}). Open hem later met Kopie openen.`:'De kopie bewaren lukte niet. Vraag je docent om hulp.';});
-$('load').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result),ns=schoon(d),anders=['L','W','H','T'].some(k=>d[k]!==undefined&&Number(d[k])!==ns[k]);pushUndo();S=ns;sel=null;pasAan();syncInputs();render();$('msg').textContent='Kopie geopend.'+(anders?' Let op: de maten in deze kopie waren anders. De maten van je docent worden gebruikt.':'');}catch(err){$('msg').textContent='Dit bestand werkt niet. Kies het .json-bestand dat je eerder met Kopie bewaren hebt gemaakt.';}};rd.readAsText(f);e.target.value='';});
+$('load').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result),ns=schoon(d),anders=['L','W','H','T'].some(k=>d[k]!==undefined&&Number(d[k])!==ns[k]);pushUndo();S=ns;sel=null;pasAan();syncInputs();render();plMeet();$('msg').textContent='Kopie geopend.'+(anders?' Let op: de maten in deze kopie waren anders. De maten van je docent worden gebruikt.':'');}catch(err){$('msg').textContent='Dit bestand werkt niet. Kies het .json-bestand dat je eerder met Kopie bewaren hebt gemaakt.';}};rd.readAsText(f);e.target.value='';});
 
 /* ---------- plattegrond laden ---------- */
 /* alleen een echte afbeelding als data-URL (base64), niet te groot: zo kan een kopie-bestand geen code binnensmokkelen */
@@ -581,13 +608,30 @@ $('plBestand').addEventListener('change',e=>{const f=e.target.files[0];e.target.
     /* kleiner maken (langste kant max. 1400 px), zodat hij op dit apparaat en in de kopie past */
     const k=Math.min(1,1400/Math.max(img.naturalWidth,img.naturalHeight)),w=Math.max(1,Math.round(img.naturalWidth*k)),h=Math.max(1,Math.round(img.naturalHeight*k));
     const cv=document.createElement('canvas');cv.width=w;cv.height=h;const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,w,h);c.drawImage(img,0,0,w,h);
-    let data=cv.toDataURL('image/jpeg',0.8);const oud=S.sketch;S.sketch=data;
-    if(!save()){S.sketch=cv.toDataURL('image/jpeg',0.5);if(!save()){S.sketch=oud;save();zeg('Deze afbeelding is te groot om te bewaren. Probeer een kleinere foto.');return;}}
-    const r=w/h,vr=S.L/S.W;render();
-    zeg('Plattegrond geladen! Teken je muren eroverheen. Hij komt niet in het snijbestand.'+(Math.abs(r-vr)/vr>0.05?' Hij heeft een andere vorm dan de vloer, daarom is hij niet uitgerekt.':''));};
+    const oud=[S.sketch,S.pl];S.sketch=cv.toDataURL('image/jpeg',0.8);S.pl=plStart(w,h);
+    if(!save()){S.sketch=cv.toDataURL('image/jpeg',0.5);if(!save()){[S.sketch,S.pl]=oud;save();zeg('Deze afbeelding is te groot om te bewaren. Probeer een kleinere foto.');return;}}
+    const r=w/h,vr=S.L/S.W;plModus=true;render();
+    zeg('Plattegrond geladen! Teken je muren eroverheen. Hij komt niet in het snijbestand.'+(Math.abs(r-vr)/vr>0.05?' Hij heeft een andere vorm dan de vloer, daarom is hij niet uitgerekt.':'')+' Draaien, groter maken of bijsnijden? Gebruik het gele vak onder de bouwplaat.');};
   img.src=url;});
+/* plattegrond zonder bekende maten (van een oudere versie): eerst meten */
+function plMeet(){if(!S.sketch||S.pl)return;const im=new Image();im.onload=()=>{S.pl=plStart(im.naturalWidth,im.naturalHeight);render();};im.src=S.sketch;}
+const plStart=(w,h)=>({w,h,rot:0,s:1,cx:S.L/2,cy:S.W/2,c:{t:0,r:0,b:0,l:0}});
+/* bijsnijden gaat per kant zoals je hem ziet (boven, rechts, onder, links); na draaien hoort die kant bij een andere kant van de foto */
+const ZIJDE=['t','r','b','l'],fotoZijde=i=>ZIJDE[(i-S.pl.rot/90+4)%4];
+const pct=v=>Math.round(v*100)+' %';
+function plSync(){const er=!!(S.sketch&&S.pl);if(!er)plModus=false;
+  $('plLaden').textContent=er?'Andere plattegrond':'Plattegrond laden';$('plOpen').hidden=!er;$('plPaneel').hidden=!plModus;
+  $('plOpen').setAttribute('aria-expanded',plModus);$('plOpen').textContent=plModus?'Plattegrond aanpassen ▴':'Plattegrond aanpassen ▾';
+  if(!er)return;$('plS').value=S.pl.s;$('plSv').textContent=pct(S.pl.s);$('plOp').value=S.op;$('plOv').textContent=pct(S.op);
+  document.querySelectorAll('[data-zijde]').forEach(i=>{i.value=S.pl.c[fotoZijde(+i.dataset.zijde)];});}
+$('plOpen').addEventListener('click',()=>{plModus=!plModus;render();if(plModus)zeg('Sleep de plattegrond op de vloer om hem te verschuiven.');});
+$('plKlaar').addEventListener('click',()=>{plModus=false;render();zeg('Plattegrond staat goed. Teken je muren eroverheen.');});
+$('plDraai').addEventListener('click',()=>{S.pl.rot=(S.pl.rot+90)%360;render();});
+$('plReset').addEventListener('click',()=>{S.pl=plStart(S.pl.w,S.pl.h);render();});
+$('plS').addEventListener('input',e=>{S.pl.s=clamp(+e.target.value,0.3,4);render();});
 $('plOp').addEventListener('input',e=>{S.op=clamp(+e.target.value,0.15,1);render();});
-$('plWeg').addEventListener('click',()=>{S.sketch=null;render();zeg('Plattegrond weggehaald.');});
+document.querySelectorAll('[data-zijde]').forEach(i=>i.addEventListener('input',()=>{S.pl.c[fotoZijde(+i.dataset.zijde)]=clamp(+i.value,0,0.45);render();}));
+$('plWeg').addEventListener('click',()=>{S.sketch=null;S.pl=null;render();zeg('Plattegrond weggehaald.');});
 
 /* ---------- voorbeeld ---------- */
 /* een kant-en-klaar huisje (2 kamers, voordeur, 2 ramen) dat meeschaalt met de maten; terug met Ongedaan maken */
@@ -608,7 +652,7 @@ $('idee').addEventListener('input',e=>{S.idee=e.target.value.slice(0,100);save()
    types voor openingen. Zo kan een aangepast .json-bestand geen code of onzinmaten binnensmokkelen. */
 function schoon(d){if(!d||typeof d!=='object'||!Array.isArray(d.inner)||!Array.isArray(d.open))throw new Error('geen project');
   const m=urlMaten(),getal=v=>(typeof v==='number'||typeof v==='string')&&v!==''?Number(v):NaN,
-    s={...m,naam:String(d.naam??'').slice(0,60),klas:String(d.klas??'').slice(0,12),idee:String(d.idee??'').slice(0,100),inner:[],open:[],sketch:goedPlaatje(d.sketch),op:Number.isFinite(+d.op)&&d.op!==null&&d.op!==''?clamp(+d.op,0.15,1):0.6,v3d:d.v3d===true,dl:false,nid:1},ids=new Set();
+    s={...m,naam:String(d.naam??'').slice(0,60),klas:String(d.klas??'').slice(0,12),idee:String(d.idee??'').slice(0,100),inner:[],open:[],sketch:goedPlaatje(d.sketch),pl:null,op:Number.isFinite(+d.op)&&d.op!==null&&d.op!==''?clamp(+d.op,0.15,1):0.6,v3d:d.v3d===true,dl:false,nid:1},ids=new Set();
   d.inner.forEach(w=>{if(!w||!Array.isArray(w.a)||!Array.isArray(w.b))return;const id=getal(w.id);let a=w.a.slice(0,2).map(getal),b=w.b.slice(0,2).map(getal);
     if(!Number.isInteger(id)||id<1||ids.has(id)||a.length<2||b.length<2||![...a,...b].every(Number.isFinite))return;
     const hz=a[1]===b[1];if(!hz&&a[0]!==b[0])return;
@@ -622,6 +666,9 @@ function schoon(d){if(!d||typeof d!=='object'||!Array.isArray(d.inner)||!Array.i
     if(o.type!=='deur'&&o.type!=='raam')return;
     const v={id,wall,type:o.type,u:getal(o.u),w:getal(o.w),h:getal(o.h),vb:getal(o.vb)};
     if(![v.u,v.w,v.h].every(Number.isFinite))return;if(!Number.isFinite(v.vb))v.vb=0;ids.add(id);s.open.push(v);});
+  if(s.sketch&&d.pl&&typeof d.pl==='object'){const q=d.pl,g=(v,a,b,df)=>{const n=getal(v);return Number.isFinite(n)?clamp(n,a,b):df;},c=q.c&&typeof q.c==='object'?q.c:{};
+    s.pl={w:g(q.w,1,1400,0),h:g(q.h,1,1400,0),rot:[0,90,180,270].includes(getal(q.rot))?getal(q.rot):0,s:g(q.s,0.3,4,1),cx:g(q.cx,0,m.L,m.L/2),cy:g(q.cy,0,m.W,m.W/2),
+      c:{t:g(c.t,0,0.45,0),r:g(c.r,0,0.45,0),b:g(c.b,0,0.45,0),l:g(c.l,0,0.45,0)}};if(!s.pl.w||!s.pl.h)s.pl=null;}
   const nid=getal(d.nid);s.nid=Math.max(Number.isInteger(nid)?nid:1,...[...ids].map(i=>i+1));
   return s;}
 /* na een maatwijziging: muren die niet meer passen weghalen, openingen bijstellen. Geeft het aantal weggehaalde muren. */
@@ -694,6 +741,7 @@ if(opgeslagen){try{S=schoon(opgeslagen);}catch(e){}}
 matenUitLink();
 if(DOCENT){$('docent').hidden=false;zetURL();}
 syncInputs();setTool('sel');render();
+plMeet();
 window.addEventListener('load',()=>{if(!R)build3d();if(!window.THREE)$('three').innerHTML='<p class="small" style="padding:12px">3D kon niet laden. De bouwplaat en het downloaden werken gewoon.</p>';});
 }
 </script>

@@ -29,7 +29,8 @@ andere websites (geen CDN, geen Google Fonts) en werkt lokaal ook zonder interne
   en een melding die zegt waarom. Downloaden met een fout kan pas na "Toch downloaden"; de melding gaat mee in het bestand.
 - **Plattegrond laden**: een foto of scan van een eigen schets komt als onderlegger op de vloer, met een
   schuifregelaar voor de zichtbaarheid. De verhouding blijft gelijk (niet uitgerekt), dus een schets van 193 × 97 mm
-  past precies. De plattegrond komt niet in het snijbestand, wel in de kopie (.json). Hij wordt verkleind tot max. 1400 px,
+  past precies. Onder "Plattegrond aanpassen" kun je hem verschuiven (slepen), in verhouding groter of kleiner maken,
+  per 90° draaien en aan elke kant bijsnijden. De foto zelf blijft heel: "Terug naar begin" zet alles terug. De plattegrond komt niet in het snijbestand, wel in de kopie (.json). Hij wordt verkleind tot max. 1400 px,
   blijft op het apparaat en hoort niet bij Ongedaan maken.
 - **Bekijk een voorbeeld** laadt een kant-en-klaar huisje (terug met Ongedaan maken).
 - **Uitdagingen** voor snelle leerlingen, en een veld **Wat is jouw idee?** (komt op de vloer en in het bestand).
