@@ -1,5 +1,10 @@
 # Vergelijking: mijn versie en die van de collega
 
+> **Stand na het bouwen (11 december 2026):** alles uit dit advies en de open punten uit AUDIT.md en
+> REVIEW-DIDACTIEK-UX.md zijn gebouwd (commits `f8c4565` t/m `c5cd5e0`). Bewust niet gedaan: muren inkorten bij
+> een maatwijziging (besluit docent), graveren standaard uitzetten (eerst testen op de P2S), kamernamen
+> (vervangen door het veld "Wat is jouw idee?") en `touch-action` alleen tijdens slepen (nodig voor het verslepen van muren).
+
 Datum: 11 december 2026
 - **Mijn versie:** `index.html` in deze repo (commit `6ae9714`).
 - **Collega:** map `tinyhouse-bouwplaat 2` (`index.html`, 414 regels). Die staat naast de repo en niet erin, dus hij hoeft niet in `.gitignore`.
