@@ -53,6 +53,7 @@ main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;p
 .btn{min-height:44px;padding:8px 16px;border-radius:10px;border:0;background:var(--mat);color:#fff;font-weight:700;cursor:pointer}
 .btn.sec{background:transparent;color:var(--ink);border:2px solid var(--line)}
 .btn.red{background:var(--red)}
+.btn:disabled{opacity:.45;cursor:default}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
 label.f{display:flex;flex-direction:column;font-size:14px;font-weight:600;gap:3px}
 label.f input,label.f select{min-height:40px;border:2px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--panel);color:var(--ink);width:100%}
@@ -80,6 +81,7 @@ details summary{cursor:pointer;font-weight:700;min-height:32px}
     <p class="hint" id="hint">Kies een gereedschap.</p>
     <div class="matwrap"><svg id="ed" xmlns="http://www.w3.org/2000/svg"></svg></div>
     <div class="row" style="margin-top:10px">
+      <button class="btn sec" id="undo" disabled>Ongedaan maken</button>
       <button class="btn sec" id="wis">Alles wissen</button>
     </div>
   </section>
@@ -139,6 +141,10 @@ const snap=v=>Math.round(v/5)*5;
 const NAMES={back:'Achterwand',right:'Rechterwand',front:'Voorwand',left:'Linkerwand'};
 const OUTER=['back','right','front','left'];
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
+/* één stap terug: kopie van S vlak vóór de laatste wijziging */
+let vorige=null;
+const pushUndo=()=>{vorige=JSON.stringify(S);};
+const zeg=t=>{$('hint').textContent=t;};
 
 /* ---------- geometrie ---------- */
 const iw=id=>S.inner.find(w=>w.id===id);
@@ -241,6 +247,7 @@ function render(){
   });
   if(drag&&drag.k==='new'&&drag.b){const [a,b]=drag.b;s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#ffcf33" stroke-width="${T}" stroke-linecap="square" opacity=".9" pointer-events="none"/>`;}
   ed.innerHTML=s;
+  $('undo').disabled=!vorige;
   checks();props();save();queue3d();
 }
 
@@ -253,13 +260,13 @@ document.querySelectorAll('.tool').forEach(b=>b.addEventListener('click',()=>set
 ed.addEventListener('pointerdown',e=>{
   const p=svgPt(e),t=e.target;
   if(tool==='sel'){
-    if(t.dataset.o){const o=S.open.find(q=>q.id===+t.dataset.o);sel={k:'o',id:o.id};const [u,v]=fromNet(o.wall,p.x,p.y);drag={k:'o',o,du:u-o.u,dv:v-o.vb};ed.setPointerCapture(e.pointerId);}
+    if(t.dataset.o){const o=S.open.find(q=>q.id===+t.dataset.o);sel={k:'o',id:o.id};const [u,v]=fromNet(o.wall,p.x,p.y);drag={k:'o',o,du:u-o.u,dv:v-o.vb,voor:JSON.stringify(S),was:o.u+','+o.vb};ed.setPointerCapture(e.pointerId);}
     else if(t.dataset.m){sel={k:'m',id:+t.dataset.m};}
     else sel=null;
     render();return;}
   if(tool==='muur'){if(p.x<-2||p.x>S.L+2||p.y<-2||p.y>S.W+2)return;drag={k:'new',s:[clamp(snap(p.x),0,S.L),clamp(snap(p.y),0,S.W)]};ed.setPointerCapture(e.pointerId);return;}
   const h=hitWall(p.x,p.y);if(!h){$('hint').textContent='Klik precies op een muur (bruin vlak rond de vloer).';return;}
-  const d=tool==='deur';const o={id:S.nid++,wall:h.w,type:tool,w:d?20:30,h:d?38:15,vb:d?0:20,u:0};o.u=h.u-o.w/2;if(!d)o.vb=h.v-o.h/2;fix(o);S.open.push(o);sel={k:'o',id:o.id};setTool('sel');render();
+  pushUndo();const d=tool==='deur';const o={id:S.nid++,wall:h.w,type:tool,w:d?20:30,h:d?38:15,vb:d?0:20,u:0};o.u=h.u-o.w/2;if(!d)o.vb=h.v-o.h/2;fix(o);S.open.push(o);sel={k:'o',id:o.id};setTool('sel');render();
 });
 ed.addEventListener('pointermove',e=>{if(!drag)return;const p=svgPt(e);
   if(drag.k==='o'){const o=drag.o,[u,v]=fromNet(o.wall,p.x,p.y);o.u=u-drag.du;if(o.type==='raam')o.vb=v-drag.dv;fix(o);render();}
@@ -267,11 +274,16 @@ ed.addEventListener('pointermove',e=>{if(!drag)return;const p=svgPt(e);
     if(Math.abs(ex-sx)>=Math.abs(ey-sy)){const y=clamp(sy,5,S.W-5);drag.b=[[Math.min(sx,ex),y],[Math.max(sx,ex),y]];}
     else{const x=clamp(sx,5,S.L-5);drag.b=[[x,Math.min(sy,ey)],[x,Math.max(sy,ey)]];}render();}});
 const endDrag=()=>{if(drag&&drag.k==='new'&&drag.b){const [a,b]=drag.b,len=Math.abs(b[0]-a[0])+Math.abs(b[1]-a[1]);
-    if(len>=15){const m={id:S.nid++,a,b};S.inner.push(m);sel={k:'m',id:m.id};}else $('hint').textContent='Die muur is te kort. Sleep een langere lijn (minimaal 15 mm).';}
+    if(len>=15){pushUndo();const m={id:S.nid++,a,b};S.inner.push(m);sel={k:'m',id:m.id};}else $('hint').textContent='Die muur is te kort. Sleep een langere lijn (minimaal 15 mm).';}
+  if(drag&&drag.k==='o'&&drag.voor&&drag.was!==drag.o.u+','+drag.o.vb)vorige=drag.voor;
   drag=null;render();};
 ed.addEventListener('pointerup',endDrag);ed.addEventListener('pointercancel',endDrag);
-document.addEventListener('keydown',e=>{if((e.key==='Delete'||e.key==='Backspace')&&sel&&!/INPUT|SELECT/.test(document.activeElement.tagName)){e.preventDefault();del();}});
-function del(){if(!sel)return;if(sel.k==='o')S.open=S.open.filter(o=>o.id!==sel.id);else{S.inner=S.inner.filter(m=>m.id!==sel.id);S.open=S.open.filter(o=>o.wall!=='i:'+sel.id);}sel=null;render();}
+document.addEventListener('keydown',e=>{const typen=/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+  if((e.key==='Delete'||e.key==='Backspace')&&sel&&!typen){e.preventDefault();del();}
+  else if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='z'&&!typen&&vorige){e.preventDefault();undo();}});
+function undo(){if(!vorige)return;const d=JSON.parse(vorige);vorige=null;S=Object.assign(S,d);sel=null;syncInputs();render();zeg('Teruggezet zoals het was.');}
+$('undo').addEventListener('click',undo);
+function del(){if(!sel)return;pushUndo();if(sel.k==='o')S.open=S.open.filter(o=>o.id!==sel.id);else{S.inner=S.inner.filter(m=>m.id!==sel.id);S.open=S.open.filter(o=>o.wall!=='i:'+sel.id);}sel=null;render();zeg('Verwijderd. Per ongeluk? Klik op Ongedaan maken.');}
 
 /* ---------- eigenschappen ---------- */
 function num(lab,key,val,min,max){return `<label class="f" style="flex:1 1 100px">${lab}<input type="number" data-k="${key}" value="${val}" min="${min}" max="${max}" step="1"></label>`;}
@@ -281,7 +293,7 @@ function props(){const b=$('pbody');
   if(sel.k==='o'){const o=S.open.find(q=>q.id===sel.id);if(!o){sel=null;return props();}
     const deur=o.type==='deur',len=wlen(o.wall);
     b.innerHTML=`<p style="margin:0 0 8px"><b>${deur?'Deur':'Raam'}</b> op ${esc(wname(o.wall))}</p><div class="row">${num('Breedte (mm)','w',o.w,5,len-10)}${num('Hoogte (mm)','h',o.h,5,S.H)}${deur?'':num('Afstand tot vloer (mm)','vb',o.vb,5,S.H)}${num('Afstand tot linkerkant (mm)','u',o.u,M,len)}</div><button class="btn sec" id="pdel" style="margin-top:10px">Verwijderen</button><p class="small">Linkerkant = zoals je de muur van binnenuit ziet. ${deur?'Een deur loopt altijd door tot de vloer.':'Een raam blijft minstens 5 mm van de vloer en 8 mm van de bovenkant.'}</p>`;
-    b.querySelectorAll('input').forEach(i=>i.addEventListener('change',()=>{o[i.dataset.k]=+i.value||0;fix(o);render();}));
+    b.querySelectorAll('input').forEach(i=>i.addEventListener('change',()=>{pushUndo();o[i.dataset.k]=+i.value||0;fix(o);render();}));
   }else{const m=iw(sel.id);if(!m){sel=null;return props();}
     b.innerHTML=`<p style="margin:0 0 8px"><b>Binnenmuur B${iIndex(m.id)+1}</b>: ${wlen('i:'+m.id)} mm lang, ${S.H} mm hoog</p><p class="small" style="margin:0">Zet er een deur in met het gereedschap Deur: klik daarvoor op deze muur in de rij onder de bouwplaat.</p><button class="btn sec" id="pdel" style="margin-top:10px">Muur verwijderen</button>`;}
   $('pdel').addEventListener('click',del);}
@@ -322,16 +334,21 @@ async function saveFile(filename,data){
 $('dl').addEventListener('click',async()=>{const r=exportSVG();const st=await saveFile(fname('svg'),r.svg);
   $('msg').textContent=st==='ok'?`Snijbestand gemaakt: ${r.SW} × ${r.SH} mm.${r.SH>300||r.SW>600?' Let op: groter dan het werkvlak van de P2S (600 × 308 mm). Verdeel de onderdelen over twee platen.':''} Lever het in bij je docent.`:st==='declined'?'Downloaden geannuleerd.':'Downloaden lukt hier niet. Open de app als bestand in je browser.';});
 $('save').addEventListener('click',async()=>{const st=await saveFile(fname('json'),JSON.stringify(S));$('msg').textContent=st==='ok'?'Project bewaard. Open het later weer met Project openen.':'Bewaren lukte niet.';});
-$('load').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result);if(!Array.isArray(d.inner)||!Array.isArray(d.open))throw 0;S=Object.assign(S,d);S.sketch=null;sel=null;syncInputs();render();$('msg').textContent='Project geopend.';}catch(err){$('msg').textContent='Dit bestand kan ik niet openen.';}};rd.readAsText(f);e.target.value='';});
+$('load').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result);if(!Array.isArray(d.inner)||!Array.isArray(d.open))throw 0;pushUndo();S=Object.assign(S,d);S.sketch=null;sel=null;syncInputs();render();$('msg').textContent='Project geopend.';}catch(err){$('msg').textContent='Dit bestand kan ik niet openen.';}};rd.readAsText(f);e.target.value='';});
 
 /* ---------- velden ---------- */
 function syncInputs(){$('naam').value=S.naam;$('klas').value=S.klas;$('sL').value=S.L;$('sW').value=S.W;$('sH').value=S.H;$('sT').value=S.T;$('sLab').checked=S.labels;}
 $('naam').addEventListener('input',e=>{S.naam=e.target.value;checks();save();});
 $('klas').addEventListener('input',e=>{S.klas=e.target.value;save();});
-[['sL','L',80,400],['sW','W',60,250],['sH','H',30,120],['sT','T',1,6]].forEach(([id,k,a,b])=>$(id).addEventListener('change',e=>{S[k]=clamp(+e.target.value||S[k],a,b);
+[['sL','L',80,400],['sW','W',60,250],['sH','H',30,120],['sT','T',1,6]].forEach(([id,k,a,b])=>$(id).addEventListener('change',e=>{pushUndo();S[k]=clamp(+e.target.value||S[k],a,b);
   S.inner=S.inner.filter(m=>m.b[0]<=S.L&&m.b[1]<=S.W);S.open=S.open.filter(o=>!isInner(o.wall)||innerOf(o.wall));S.open.forEach(fix);syncInputs();render();}));
 $('sLab').addEventListener('change',e=>{S.labels=e.target.checked;save();});
-$('wis').addEventListener('click',()=>{if($('wis').dataset.c){S.inner=[];S.open=[];sel=null;delete $('wis').dataset.c;$('wis').textContent='Alles wissen';render();}else{$('wis').dataset.c=1;$('wis').textContent='Zeker weten? Klik nog eens';setTimeout(()=>{delete $('wis').dataset.c;$('wis').textContent='Alles wissen';},4000);}});
+/* Alles wissen: tweede klik telt pas na 0,6 s, zodat een dubbelklik niet meteen alles wist */
+let tWis=null;
+function wisReset(){const b=$('wis');clearTimeout(tWis);delete b.dataset.c;b.textContent='Alles wissen';b.classList.add('sec');b.classList.remove('red');}
+$('wis').addEventListener('click',()=>{const b=$('wis'),nu=Date.now();
+  if(!b.dataset.c){b.dataset.c=nu;b.textContent='Echt alles weg? Klik nog een keer';b.classList.remove('sec');b.classList.add('red');tWis=setTimeout(wisReset,4000);}
+  else if(nu-b.dataset.c>600){pushUndo();S.inner=[];S.open=[];sel=null;wisReset();render();zeg('Alles gewist. Per ongeluk? Klik op Ongedaan maken.');}});
 
 /* ---------- 3D ---------- */
 let R=null,t3=null;
