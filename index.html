@@ -114,8 +114,8 @@ details summary{cursor:pointer;font-weight:700;min-height:32px}
         <button class="btn" id="plKlaar">Klaar</button>
       </div>
       <div class="row" style="margin-top:8px">
-        <label class="f" style="flex:1 1 160px><span>Grootte <span id="plSv"></span></span><input id="plS" type="range" min="0.3" max="4" step="0.05"></label>
-        <label class="f" style="flex:1 1 160px><span>Zichtbaar <span id="plOv"></span></span><input id="plOp" type="range" min="0.15" max="1" step="0.05"></label>
+        <label class="f" style="flex:1 1 160px"><span>Grootte <span id="plSv"></span></span><input id="plS" type="range" min="0.3" max="4" step="0.05"></label>
+        <label class="f" style="flex:1 1 160px"><span>Zichtbaar <span id="plOv"></span></span><input id="plOp" type="range" min="0.15" max="1" step="0.05"></label>
       </div>
       <fieldset style="border:1px solid var(--line);border-radius:10px;margin:8px 0 0;padding:6px 12px 10px">
         <legend class="small" style="font-weight:700">Bijsnijden</legend>
@@ -716,12 +716,13 @@ $('fold').addEventListener('input',fold);
 const gezien3d=()=>{if(!S.v3d){S.v3d=true;stappen();save();}};
 $('fold').addEventListener('input',gezien3d);$('three').addEventListener('pointerdown',gezien3d);
 
+/* 3D eerst aanmelden: gaat er hieronder iets mis, dan start het 3D-beeld toch */
+window.addEventListener('load',()=>{if(!R)build3d();else{R.fit();draw();}if(!window.THREE)$('three').innerHTML='<p class="small" style="padding:12px">3D kon niet laden. De bouwplaat en het downloaden werken gewoon.</p>';});
 if(opgeslagen){try{S=schoon(opgeslagen);}catch(e){}}
 matenUitLink();
 if(DOCENT){$('docent').hidden=false;zetURL();}
 syncInputs();setTool('sel');render();
 plMeet();
-window.addEventListener('load',()=>{if(!R)build3d();else{R.fit();draw();}if(!window.THREE)$('three').innerHTML='<p class="small" style="padding:12px">3D kon niet laden. De bouwplaat en het downloaden werken gewoon.</p>';});
 }
 </script>
 </body>
