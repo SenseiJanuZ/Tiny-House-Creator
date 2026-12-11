@@ -134,7 +134,8 @@ details summary{cursor:pointer;font-weight:700;min-height:32px}
       <p class="small" style="margin:8px 0 0">Je werk wordt vanzelf bewaard op dit apparaat.</p>
       <p class="small" id="msg" aria-live="polite"></p>
       <div class="row" id="platen" hidden></div>
-      <details style="margin-top:8px">
+      <p class="small" id="maten"></p>
+      <details id="docent" style="margin-top:8px" hidden open>
         <summary>Instellingen docent</summary>
         <div class="row" style="margin-top:8px">
           <label class="f" style="flex:1 1 90px">Lengte (mm)<input id="sL" type="number" min="80" max="400" step="1"></label>
@@ -144,6 +145,10 @@ details summary{cursor:pointer;font-weight:700;min-height:32px}
         </div>
         <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="sLab"> Labels en lijmlijnen graveren (blauwe laag)</label>
         <p class="small">Binnenmaten zoals in MakerCase. Rood = snijden, blauw = graveren of scoren. Het bestand is in millimeters.</p>
+        <div class="row" style="margin-top:10px"><button class="btn" id="kopieer">Kopieer link voor leerlingen</button></div>
+        <label class="f" style="margin-top:8px">Link voor leerlingen<input id="link" readonly></label>
+        <p class="small">Leerlingen zien dit blok niet: zij krijgen de maten uit deze link. Deel de link (bijv. in Teams of Magister).
+          Dit blok zie je alleen als <code>docent=1</code> in de link staat.</p>
       </details>
     </section>
   </div>
@@ -162,6 +167,13 @@ let tool='sel',sel=null,drag=null,toonProps=false;
 const $=id=>document.getElementById(id), ed=$('ed');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+/* maten komen uit de link (?L=200&W=100&H=50&T=3&labels=1); ontbreekt iets, dan de standaardwaarde.
+   De link wint altijd van wat op het apparaat bewaard is. Met ?docent=1 is het docentenblok zichtbaar. */
+const DOCENT=new URLSearchParams(location.search).get('docent')==='1';
+function urlMaten(){const q=new URLSearchParams(location.search),n=(k,a,b,d,st)=>{const v=parseFloat(q.get(k));return Number.isFinite(v)?Math.round(clamp(v,a,b)/st)*st:d;};
+  return {L:n('L',80,400,200,1),W:n('W',60,250,100,1),H:n('H',30,120,50,1),T:+n('T',1,6,3,0.1).toFixed(1),labels:q.get('labels')!=='0'};}
+const leerlingLink=docent=>location.href.split(/[?#]/)[0]+`?L=${S.L}&W=${S.W}&H=${S.H}&T=${S.T}&labels=${S.labels?1:0}`+(docent?'&docent=1':'');
+const zetURL=()=>{if(DOCENT)history.replaceState(null,'',leerlingLink(true));};
 const snap=v=>Math.round(v/5)*5;
 const NAMES={back:'Achterwand',right:'Rechterwand',front:'Voorwand',left:'Linkerwand'};
 const OUTER=['back','right','front','left'];
@@ -280,6 +292,7 @@ function render(){
   if(drag&&drag.k==='new'&&drag.b){const [a,b]=drag.b;s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#ffcf33" stroke-width="${T}" stroke-linecap="square" opacity=".9" pointer-events="none"/>`;}
   ed.innerHTML=s;
   $('undo').disabled=!vorige;stappen();
+  $('maten').textContent=`Maten van je docent: binnenmaat ${L} × ${W} × ${H} mm, karton ${T} mm.`;if(DOCENT)$('link').value=leerlingLink(false);
   checks();props();save();queue3d();
 }
 
@@ -323,7 +336,7 @@ ed.addEventListener('pointerup',endDrag);ed.addEventListener('pointercancel',end
 document.addEventListener('keydown',e=>{const typen=/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
   if((e.key==='Delete'||e.key==='Backspace')&&sel&&!typen){e.preventDefault();del();}
   else if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='z'&&!typen&&vorige){e.preventDefault();undo();}});
-function undo(){if(!vorige)return;const d=JSON.parse(vorige);vorige=null;S=Object.assign(S,d);sel=null;syncInputs();render();zeg('Teruggezet zoals het was.');}
+function undo(){if(!vorige)return;const d=JSON.parse(vorige);vorige=null;S=Object.assign(S,d);sel=null;zetURL();syncInputs();render();zeg('Teruggezet zoals het was.');}
 $('undo').addEventListener('click',undo);
 function del(){if(!sel)return;pushUndo();if(sel.k==='o')S.open=S.open.filter(o=>o.id!==sel.id);else{S.inner=S.inner.filter(m=>m.id!==sel.id);S.open=S.open.filter(o=>o.wall!=='i:'+sel.id);}sel=null;render();zeg('Verwijderd. Per ongeluk? Klik op Ongedaan maken.');}
 
@@ -362,7 +375,8 @@ function exportSVG(){const {L,W,H,T}=S,lab=S.labels,wie=(S.naam.trim()||'naamloo
   const pieces=[];
   const fp=floorShape();let fs='';
   if(lab){S.inner.forEach(m=>{const hz=m.a[1]===m.b[1];fs+=`<rect x="${(hz?m.a[0]:m.a[0]-T/2)+T}" y="${(hz?m.a[1]-T/2:m.a[1])+T}" width="${hz?m.b[0]-m.a[0]:T}" height="${hz?T:m.b[1]-m.a[1]}" fill="none" stroke="#0000ff" stroke-width="0.1"/>`;});
-    fs+=graveer([`${wie} · vloer · deze kant = voorwand`,`${wie} · vloer`,'vloer · voorwand','vloer'],L-8,T+4,W+T-4);}
+    const maat=`${L}×${W}×${H} karton ${T}`;
+    fs+=graveer([`${wie} · ${maat} · vloer · deze kant = voorwand`,`${wie} · ${maat} · vloer`,`${wie} · vloer`,`${maat} · vloer`,'vloer'],L-8,T+4,W+T-4);}
   pieces.push({w:L+2*T,h:W+2*T,body:`<path d="M${fp.map(([x,y])=>`${(x+T).toFixed(3)},${(y+T).toFixed(3)}`).join('L')}Z" fill="none" stroke="#ff0000" stroke-width="0.1"/>`+fs});
   allWalls().forEach(w=>{const sh=wallShape(w),len=wlen(w),inner=isInner(w),u0=Math.min(...sh.map(p=>p[0])),u1=Math.max(...sh.map(p=>p[0])),vlo=inner?0:-T;
     const X=u=>(u-u0).toFixed(3),Y=v=>(H-v).toFixed(3);
@@ -382,9 +396,10 @@ function exportSVG(){const {L,W,H,T}=S,lab=S.labels,wie=(S.naam.trim()||'naamloo
     if(!inRij(pl)){pl.x=5;pl.y+=pl.rowH+gap;pl.rowH=0;}
     p.x=pl.x;p.y=pl.y;pl.items.push(p);pl.x+=p.w+gap;pl.rowH=Math.max(pl.rowH,p.h);});
   return platen.map(pl=>{const SW=Math.ceil(Math.max(...pl.items.map(p=>p.x+p.w))+5),SH=Math.ceil(Math.max(...pl.items.map(p=>p.y+p.h))+5);
-    return {SW,SH,svg:`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${SW}mm" height="${SH}mm" viewBox="0 0 ${SW} ${SH}">\n`+pl.items.map(p=>`<g transform="translate(${p.x.toFixed(3)} ${p.y.toFixed(3)})">${p.body}</g>`).join('\n')+'\n</svg>'};});}
+    return {SW,SH,svg:`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${SW}mm" height="${SH}mm" viewBox="0 0 ${SW} ${SH}">\n<desc>${esc(`Tiny House · ${(S.naam.trim()||'naamloos')+(S.klas.trim()?' '+S.klas.trim():'')} · binnenmaat ${S.L} × ${S.W} × ${S.H} mm · karton ${S.T} mm`)}</desc>\n`+pl.items.map(p=>`<g transform="translate(${p.x.toFixed(3)} ${p.y.toFixed(3)})">${p.body}</g>`).join('\n')+'\n</svg>'};});}
 const plaatNaam=(k,n)=>n===1?fname('svg'):fname('svg').replace(/\.svg$/,`_plaat${k}van${n}.svg`);
-const fname=ext=>('tinyhouse_'+(S.klas.trim()+'_'+S.naam.trim()).replace(/^_|_$/g,'')).replace(/[^A-Za-z0-9 _.-]/g,'').replace(/\s+/g,'_')+'.'+ext;
+/* bestandsnaam met de gebruikte maten, bijv. tinyhouse_1B_Sam_200x100x50_karton3.svg */
+const fname=ext=>['tinyhouse',S.klas.trim(),S.naam.trim(),ext==='svg'?`${S.L}x${S.W}x${S.H}_karton${S.T}`:''].filter(Boolean).join('_').replace(/[^A-Za-z0-9 _.-]/g,'').replace(/\s+/g,'_')+'.'+ext;
 async function saveFile(filename,data){
   try{if(window.claude&&window.claude.use){const d=await window.claude.use('downloads');if(d){await d.save({filename,data});return 'ok';}}}catch(e){if(e&&e.code==='declined')return 'declined';}
   try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:filename.endsWith('.svg')?'image/svg+xml':'application/json'}));a.download=filename;document.body.appendChild(a);a.click();a.remove();return 'ok';}catch(e){return 'fail';}}
@@ -403,16 +418,23 @@ $('dl').addEventListener('click',async()=>{const P=exportSVG(),n=P.length,box=$(
     box.appendChild(b);});
   box.hidden=false;});
 $('save').addEventListener('click',async()=>{const st=await saveFile(fname('json'),JSON.stringify(S));$('msg').textContent=st==='ok'?`Reservekopie staat bij je Downloads: ${fname('json')}. Open hem later met Reservekopie openen.`:'De reservekopie lukte niet. Vraag je docent om hulp.';});
-$('load').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result);if(!Array.isArray(d.inner)||!Array.isArray(d.open))throw 0;pushUndo();S=Object.assign(S,d);S.sketch=null;sel=null;syncInputs();render();$('msg').textContent='Reservekopie geopend.';}catch(err){$('msg').textContent='Dit bestand werkt niet. Kies het .json-bestand dat je eerder met Reservekopie maken hebt gemaakt.';}};rd.readAsText(f);e.target.value='';});
+$('load').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result);if(!Array.isArray(d.inner)||!Array.isArray(d.open))throw 0;pushUndo();S=Object.assign(S,d);S.sketch=null;sel=null;const anders=matenUitLink();syncInputs();render();$('msg').textContent='Reservekopie geopend.'+(anders?' Let op: de maten in deze reservekopie waren anders. De maten van je docent worden gebruikt.':'');}catch(err){$('msg').textContent='Dit bestand werkt niet. Kies het .json-bestand dat je eerder met Reservekopie maken hebt gemaakt.';}};rd.readAsText(f);e.target.value='';});
 
 /* ---------- velden ---------- */
 function syncInputs(){$('naam').value=S.naam;$('klas').value=S.klas;$('sL').value=S.L;$('sW').value=S.W;$('sH').value=S.H;$('sT').value=S.T;$('sLab').checked=S.labels;}
 $('naam').addEventListener('input',e=>{S.naam=e.target.value;checks();stappen();save();});
 $('open').addEventListener('click',()=>$('load').click());
 $('klas').addEventListener('input',e=>{S.klas=e.target.value;save();});
-[['sL','L',80,400],['sW','W',60,250],['sH','H',30,120],['sT','T',1,6]].forEach(([id,k,a,b])=>$(id).addEventListener('change',e=>{pushUndo();S[k]=clamp(+e.target.value||S[k],a,b);
-  S.inner=S.inner.filter(m=>m.b[0]<=S.L&&m.b[1]<=S.W);S.open=S.open.filter(o=>!isInner(o.wall)||innerOf(o.wall));S.open.forEach(fix);syncInputs();render();}));
-$('sLab').addEventListener('change',e=>{S.labels=e.target.checked;save();});
+/* na een maatwijziging: muren die niet meer passen weghalen, openingen bijstellen. Geeft het aantal weggehaalde muren. */
+function pasAan(){const n=S.inner.length;S.inner=S.inner.filter(m=>m.b[0]<=S.L&&m.b[1]<=S.W);S.open=S.open.filter(o=>!isInner(o.wall)||innerOf(o.wall));S.open.forEach(fix);return n-S.inner.length;}
+/* maten uit de link toepassen; geeft true als er iets veranderde */
+function matenUitLink(){const m=urlMaten(),anders=['L','W','H','T','labels'].some(k=>S[k]!==m[k]);Object.assign(S,m);pasAan();return anders;}
+[['sL','L',80,400,1],['sW','W',60,250,1],['sH','H',30,120,1],['sT','T',1,6,0.1]].forEach(([id,k,a,b,st])=>$(id).addEventListener('change',e=>{pushUndo();S[k]=+(Math.round(clamp(+e.target.value||S[k],a,b)/st)*st).toFixed(1);
+  pasAan();zetURL();syncInputs();render();}));
+$('sLab').addEventListener('change',e=>{S.labels=e.target.checked;zetURL();render();});
+$('kopieer').addEventListener('click',async()=>{const l=leerlingLink(false),b=$('kopieer');let ok=false;
+  try{await navigator.clipboard.writeText(l);ok=true;}catch(err){const i=$('link');i.focus();i.select();try{ok=document.execCommand('copy');}catch(e2){}}
+  b.textContent=ok?'✓ Link gekopieerd':'Kopiëren lukte niet: kopieer de link hieronder';setTimeout(()=>{b.textContent='Kopieer link voor leerlingen';},2500);});
 /* Alles wissen: tweede klik telt pas na 0,6 s, zodat een dubbelklik niet meteen alles wist */
 let tWis=null;
 function wisReset(){const b=$('wis');clearTimeout(tWis);delete b.dataset.c;b.textContent='Alles wissen';b.classList.add('sec');b.classList.remove('red');}
@@ -453,6 +475,8 @@ $('fold').addEventListener('input',fold);
 const gezien3d=()=>{if(!S.v3d){S.v3d=true;stappen();save();}};
 $('fold').addEventListener('input',gezien3d);$('three').addEventListener('pointerdown',gezien3d);
 
+matenUitLink();
+if(DOCENT){$('docent').hidden=false;zetURL();}
 /* gedeelde apparaten: staat er al een huisje, vraag of je daarmee verder wilt */
 if(S.naam.trim()||S.inner.length||S.open.length){
   const k=S.klas.trim();
