@@ -163,7 +163,7 @@ const KEY='tinyhouse-v1', G=4, M=5;
 let S={naam:'',klas:'',L:194,W:98,H:50,T:3,labels:true,inner:[],open:[],sketch:null,op:0.6,nid:1};
 /* bewaard project pas na controle overnemen (zie schoon), onderaan bij het opstarten */
 let opgeslagen=null;try{opgeslagen=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){}
-let tool='sel',sel=null,drag=null,toonProps=false;
+let tool='sel',sel=null,drag=null,toonProps=false,lenMsg='',lastSel='';
 const $=id=>document.getElementById(id), ed=$('ed');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
@@ -178,9 +178,10 @@ const snap=v=>Math.round(v/5)*5;
 const NAMES={back:'Achterwand',right:'Rechterwand',front:'Voorwand',left:'Linkerwand'};
 const OUTER=['back','right','front','left'];
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
-/* één stap terug: kopie van S vlak vóór de laatste wijziging */
-let vorige=null;
-const pushUndo=()=>{vorige=JSON.stringify(S);S.dl=false;$('platen').hidden=true;};
+/* ongedaan maken: kopieën van S vlak vóór de laatste 10 wijzigingen */
+let stapel=[];
+const bewaar=json=>{stapel.push(json);if(stapel.length>10)stapel.shift();S.dl=false;$('platen').hidden=true;};
+const pushUndo=()=>bewaar(JSON.stringify(S));
 /* stappenbalk: vink af wat klaar is */
 function stappen(){const ok=[!!S.naam.trim(),S.inner.length>0,S.open.length>0,!!S.v3d,!!S.dl];
   document.querySelectorAll('#steps li').forEach((li,i)=>{li.classList.toggle('klaar',ok[i]);li.querySelector('b').textContent=ok[i]?'✓':i+1;
@@ -235,11 +236,11 @@ const IY=()=>S.W+G+S.T+S.H+26;
 function toNet(w,u,v){const {L,W,T,H}=S;
   if(w==='back')return[u,-G-T-v];if(w==='right')return[L+G+T+v,u];
   if(w==='front')return[L-u,W+G+T+v];if(w==='left')return[-G-T-v,W-u];
-  const k=iIndex(+w.slice(2));return[0+u,IY()+k*(H+24)+H-v];}
+  const k=iIndex(+w.slice(2)),m=innerOf(w);return[m&&m.flip?wlen(w)-u:u,IY()+k*(H+24)+H-v];}
 function fromNet(w,x,y){const {L,W,T,H}=S;
   if(w==='back')return[x,-G-T-y];if(w==='right')return[y,x-L-G-T];
   if(w==='front')return[L-x,y-W-G-T];if(w==='left')return[W-y,-G-T-x];
-  const k=iIndex(+w.slice(2));return[x,IY()+k*(H+24)+H-y];}
+  const k=iIndex(+w.slice(2)),m=innerOf(w);return[m&&m.flip?wlen(w)-x:x,IY()+k*(H+24)+H-y];}
 const allWalls=()=>OUTER.concat(S.inner.map(m=>'i:'+m.id));
 /* binnenmuur raakt buitenmuur: plek op die buitenmuur */
 function junctions(){const {L,W}=S,r=[];S.inner.forEach((m,k)=>{const lab='B'+(k+1);
@@ -275,19 +276,21 @@ function render(){
   junctions().forEach(j=>{s+=`<polygon points="${rectNet(j.wall,j.u-T/2,0,j.u+T/2,H)}" fill="#333" opacity=".25" stroke="#333" stroke-width="0.2" stroke-dasharray="1.5 1" pointer-events="none"/>`;});
   /* binnenmuren in plattegrond */
   /* onzichtbaar, breder raakvlak over elke binnenmuur: ongeveer 20 px op het scherm, zodat hij ook met een vinger te raken is */
-  const pxmm=ed.getBoundingClientRect().width/w||2,hw=clamp(20/pxmm,T+2,12);
+  const pxmm=ed.getBoundingClientRect().width/w||2,hw=clamp(20/pxmm,T+2,12),rh=clamp(11/pxmm,3,8);
   S.inner.forEach((m,k)=>{const hz=m.a[1]===m.b[1],x=hz?m.a[0]:m.a[0]-T/2,y=hz?m.a[1]-T/2:m.a[1],ww=hz?m.b[0]-m.a[0]:T,hh=hz?T:m.b[1]-m.a[1],on=sel&&sel.k==='m'&&sel.id===m.id;
-    s+=`<line x1="${m.a[0]}" y1="${m.a[1]}" x2="${m.b[0]}" y2="${m.b[1]}" stroke="transparent" stroke-width="${hw.toFixed(2)}" data-m="${m.id}" style="cursor:pointer"/>`;
-    s+=`<rect x="${x}" y="${y}" width="${ww}" height="${hh}" fill="${on?'#ffcf33':'#2b2b2b'}" stroke="#ffcf33" stroke-width="${on?0.6:0}" data-m="${m.id}" style="cursor:pointer"/>`;
+    s+=`<line x1="${m.a[0]}" y1="${m.a[1]}" x2="${m.b[0]}" y2="${m.b[1]}" stroke="transparent" stroke-width="${hw.toFixed(2)}" data-m="${m.id}" style="cursor:move"/>`;
+    s+=`<rect x="${x}" y="${y}" width="${ww}" height="${hh}" fill="${on?'#ffcf33':'#2b2b2b'}" stroke="#ffcf33" stroke-width="${on?0.6:0}" data-m="${m.id}" style="cursor:move"/>`;
     const t0=trims(m)[0];S.open.filter(o=>o.wall==='i:'+m.id).forEach(o=>{const c=o.type==='deur'?'var(--door)':'var(--blue)';s+=hz?`<rect x="${m.a[0]+t0+o.u}" y="${y-0.4}" width="${o.w}" height="${T+0.8}" fill="${c}" pointer-events="none"/>`:`<rect x="${x-0.4}" y="${m.a[1]+t0+o.u}" width="${T+0.8}" height="${o.w}" fill="${c}" pointer-events="none"/>`;});
     const cx=hz?(m.a[0]+m.b[0])/2:m.a[0]+5,cy=hz?m.a[1]-4:(m.a[1]+m.b[1])/2;
     s+=`<text x="${cx}" y="${cy}" font-size="5" font-weight="700" fill="#1a1a1a" text-anchor="${hz?'middle':'start'}" dominant-baseline="middle" pointer-events="none">B${k+1}</text>`;
-    const [ax,ay]=m.a,[bx,by]=m.b;s+=`<text x="${ax+(hz?-1:4)}" y="${ay+(hz?4:-1)}" font-size="3.5" fill="#1a1a1a" text-anchor="${hz?'end':'start'}" pointer-events="none">A</text><text x="${bx+(hz?1:4)}" y="${by+(hz?4:4)}" font-size="3.5" fill="#1a1a1a" pointer-events="none">B</text>`;
+    const [ax,ay]=m.a,[bx,by]=m.b;s+=hz?badge(ax+4,ay+6,'A')+badge(bx-4,by+6,'B'):badge(ax+6,ay+4,'A')+badge(bx+6,by-4,'B');
   });
   /* binnenmuren uitgeklapt eronder */
-  S.inner.forEach((m,k)=>{const wl='i:'+m.id,[lx,ly]=toNet(wl,0,H);
-    s+=`<text x="${lx}" y="${ly-4}" font-size="5" font-weight="700" fill="#fff">Binnenmuur B${k+1} · ${wlen(wl)} mm lang · A links, B rechts</text>`;
-    s+=`<polygon points="${pts(wl,wallShape(wl))}" fill="var(--card)" stroke="var(--red)" stroke-width="0.5"/>`;});
+  S.inner.forEach((m,k)=>{const wl='i:'+m.id,len=wlen(wl),top=IY()+k*(H+24),fx=Math.min(Math.max(138,len),L+G+T+H+12);
+    s+=`<text x="0" y="${top-4}" font-size="5" font-weight="700" fill="#fff">Binnenmuur B${k+1} · ${fmt(len)} mm lang</text>`;
+    s+=`<g data-flip="${m.id}" style="cursor:pointer"><rect x="${fx-62}" y="${top-10}" width="62" height="8" rx="4" fill="#fff" data-flip="${m.id}"/><text x="${fx-31}" y="${top-4.6}" font-size="4.6" font-weight="700" fill="#2f6b4f" text-anchor="middle" data-flip="${m.id}">⇄ Andere kant bekijken</text></g>`;
+    s+=`<polygon points="${pts(wl,wallShape(wl))}" fill="var(--card)" stroke="var(--red)" stroke-width="0.5"/>`;
+    s+=badge(-6,top+H/2,m.flip?'B':'A')+badge(len+6,top+H/2,m.flip?'A':'B');});
   /* openingen */
   S.open.forEach(o=>{const on=sel&&sel.k==='o'&&sel.id===o.id,c=o.type==='deur'?'var(--door)':'var(--blue)';
     s+=`<polygon points="${rectNet(o.wall,o.u,o.vb,o.u+o.w,o.vb+o.h)}" fill="${c}" fill-opacity=".75" stroke="${on?'#ffcf33':c}" stroke-width="${on?1:0.4}" data-o="${o.id}" style="cursor:move"/>`;
@@ -296,25 +299,48 @@ function render(){
       const a2=toNet(o.wall,o.u,-T),b2=toNet(o.wall,o.u+o.w,-T);
       s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${a2[0]}" y2="${a2[1]}" stroke="${c}" stroke-width="0.3" stroke-dasharray="1 1" pointer-events="none"/><line x1="${b[0]}" y1="${b[1]}" x2="${b2[0]}" y2="${b2[1]}" stroke="${c}" stroke-width="0.3" stroke-dasharray="1 1" pointer-events="none"/>`;}
   });
+  /* gekozen binnenmuur: gele bolletjes om hem langer of korter te maken */
+  if(tool==='sel'&&sel&&sel.k==='m'){const m=iw(sel.id);if(m){const hz=isHz(m);[['a',m.a],['b',m.b]].forEach(([e,q])=>{s+=`<circle cx="${q[0]}" cy="${q[1]}" r="${Math.max(rh,22/pxmm).toFixed(2)}" fill="transparent" data-end="${e}" style="cursor:${hz?'ew-resize':'ns-resize'}"/>`;s+=`<circle cx="${q[0]}" cy="${q[1]}" r="${rh.toFixed(2)}" fill="#ffcf33" stroke="#1a1a1a" stroke-width="0.6" data-end="${e}" style="cursor:${hz?'ew-resize':'ns-resize'}"/>`;});}}
+  if(drag&&drag.k==='end'){const len=wlen('i:'+drag.m.id),q=drag.end==='a'?drag.m.a:drag.m.b;s+=`<text x="${q[0]}" y="${q[1]-rh-2}" font-size="5" font-weight="700" fill="#fff" stroke="#1a1a1a" stroke-width="0.8" paint-order="stroke" text-anchor="middle" pointer-events="none">${fmt(len)} mm</text>`;}
   if(drag&&drag.k==='new'&&drag.b){const [a,b]=drag.b;s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#ffcf33" stroke-width="${T}" stroke-linecap="square" opacity=".9" pointer-events="none"/>`;}
   ed.innerHTML=s;
-  $('undo').disabled=!vorige;stappen();
+  $('undo').disabled=!stapel.length;stappen();
   $('maten').textContent=`Maten van je docent: binnenmaat ${L} × ${W} × ${H} mm, karton ${T} mm.`;if(DOCENT)$('link').value=leerlingLink(false);
   checks();props();save();queue3d();
 }
 
 /* ---------- invoer ---------- */
+/* magneet: een binnenmuur klikt tegen een andere muur als hij er binnen 4 mm bij komt (rekening houdend met de kartondikte) */
+const MAG=4,isHz=m=>m.a[1]===m.b[1];
+/* plekken voor een uiteinde: de buitenmuren, de zijkant van een haaks staande binnenmuur waar deze lijn langs loopt,
+   of het hart van die muur als je precies bij zijn uiteinde zit (hoek).
+   Kant 'a' (de muur loopt verder naar rechts/onder) klikt tegen de rechter-/onderkant, kant 'b' tegen de linker-/bovenkant. */
+function endTargets(m,line,kant){const hz=isHz(m),E=hz?S.L:S.W,T=S.T,r=[kant==='b'?E:0];
+  S.inner.forEach(o=>{if(o===m||isHz(o)===hz)return;const c=hz?o.a[0]:o.a[1],lo=hz?o.a[1]:o.a[0],hi=hz?o.b[1]:o.b[0];
+    if(line>lo+0.1&&line<hi-0.1)r.push(kant==='b'?c-T/2:c+T/2);else if(Math.abs(line-lo)<0.1||Math.abs(line-hi)<0.1)r.push(c);});return r;}
+/* plekken voor de lijn zelf: in lijn met een evenwijdige muur, of tegen het uiteinde van een haaks staande muur */
+function lineTargets(m,lo,hi){const hz=isHz(m),T=S.T,r=[];
+  S.inner.forEach(o=>{if(o===m)return;
+    if(isHz(o)===hz){r.push(hz?o.a[1]:o.a[0]);return;}
+    const c=hz?o.a[0]:o.a[1];if(c<lo-0.1||c>hi+0.1)return;
+    const e0=hz?o.a[1]:o.a[0],e1=hz?o.b[1]:o.b[0];r.push(e0-T/2,e0,e1,e1+T/2);});return r;}
+function near(v,ts){let best=null,bd=MAG+1e-9;ts.forEach(t=>{const d=Math.abs(t-v);if(d<bd){bd=d;best=t;}});return best;}
+const mag=(v,ts)=>{const n=near(v,ts);return n===null?snap(v):n;};
+const fmt=n=>String(Math.round(n*10)/10).replace('.',',');
+function badge(x,y,l){return `<circle cx="${x}" cy="${y}" r="3.4" fill="#fff" stroke="#1a1a1a" stroke-width="0.4" pointer-events="none"/><text x="${x}" y="${y}" font-size="4.4" font-weight="700" fill="#1a1a1a" text-anchor="middle" dominant-baseline="central" pointer-events="none">${l}</text>`;}
 function svgPt(e){const p=ed.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(ed.getScreenCTM().inverse());}
 function hitWall(x,y){for(const w of allWalls()){const [u,v]=fromNet(w,x,y);if(u>=0&&u<=wlen(w)&&v>=-S.T&&v<=S.H)return{w,u,v};}return null;}
-const HINTS={sel:'Klik op een deur, raam of binnenmuur om hem aan te passen. Deuren en ramen kun je ook verslepen.',muur:'Sleep over de vloer (het grote vlak in het midden). De muur loopt altijd recht.',deur:'Klik op een muur waar de deur moet komen: een van de vier muren rond de vloer, of een binnenmuur.',raam:'Klik op een muur waar het raam moet komen: een van de vier muren rond de vloer, of een binnenmuur.'};
+const HINTS={sel:'Klik op een deur, raam of binnenmuur om hem aan te passen. Je kunt ze ook verslepen.',muur:'Sleep over de vloer (het grote vlak in het midden). De muur loopt altijd recht en klikt vanzelf tegen andere muren.',deur:'Klik op een muur waar de deur moet komen: een van de vier muren rond de vloer, of een binnenmuur.',raam:'Klik op een muur waar het raam moet komen: een van de vier muren rond de vloer, of een binnenmuur.'};
 function setTool(t){tool=t;document.querySelectorAll('.tool').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));$('hint').textContent=HINTS[t];}
 document.querySelectorAll('.tool').forEach(b=>b.addEventListener('click',()=>setTool(b.dataset.t)));
 ed.addEventListener('pointerdown',e=>{
   const p=svgPt(e),t=e.target;
   zeg(HINTS[tool]);/* oude foutmelding weg; een nieuwe fout overschrijft dit */
+  if(t.dataset.flip){const m=iw(+t.dataset.flip);if(m){pushUndo();m.flip=!m.flip;sel={k:'m',id:m.id};render();}return;}
   if(tool==='sel'){const oud=JSON.stringify(sel);
+    if(t.dataset.end&&sel&&sel.k==='m'){const m=iw(sel.id);if(m){drag={k:'end',m,end:t.dataset.end,voor:JSON.stringify(S),was:JSON.stringify([m.a,m.b])};ed.setPointerCapture(e.pointerId);render();}return;}
     if(t.dataset.o){const o=S.open.find(q=>q.id===+t.dataset.o);sel={k:'o',id:o.id};const [u,v]=fromNet(o.wall,p.x,p.y);drag={k:'o',o,du:u-o.u,dv:v-o.vb,voor:JSON.stringify(S),was:o.u+','+o.vb};ed.setPointerCapture(e.pointerId);}
-    else if(t.dataset.m){sel={k:'m',id:+t.dataset.m};}
+    else if(t.dataset.m){const m=iw(+t.dataset.m);sel={k:'m',id:m.id};drag={k:'mv',m,p0:[p.x,p.y],c0:[e.clientX,e.clientY],a0:[...m.a],b0:[...m.b],voor:JSON.stringify(S),was:JSON.stringify([m.a,m.b])};ed.setPointerCapture(e.pointerId);}
     else sel=null;
     toonProps=!!sel&&JSON.stringify(sel)!==oud;render();return;}
   if(tool==='muur'){if(p.x<-2||p.x>S.L+2||p.y<-2||p.y>S.W+2)return;drag={k:'new',s:[clamp(snap(p.x),0,S.L),clamp(snap(p.y),0,S.W)]};ed.setPointerCapture(e.pointerId);return;}
@@ -327,13 +353,27 @@ ed.addEventListener('pointerdown',e=>{
   zeg(`${d?'Deur':'Raam'} gezet op ${wname(h.w)}. Nog een? Kies opnieuw ${d?'Deur zetten':'Raam zetten'}.`);
 });
 ed.addEventListener('pointermove',e=>{if(!drag)return;const p=svgPt(e);
+  if(drag.k==='mv'){/* pas schuiven na 4 px, zodat een tik op een iPad de muur niet verplaatst */
+    if(!drag.los){if(Math.hypot(e.clientX-drag.c0[0],e.clientY-drag.c0[1])<4)return;drag.los=true;}
+    const m=drag.m,hz=isHz(m),k=hz?0:1,q=1-k,E=hz?S.L:S.W,F=hz?S.W:S.L,d=[p.x-drag.p0[0],p.y-drag.p0[1]];
+    const a0=drag.a0[k]+d[k],b0=drag.b0[k]+d[k],ln=drag.a0[q]+d[q];
+    const nl=clamp(mag(ln,lineTargets(m,a0,b0)),5,F-5),na=near(a0,endTargets(m,nl,'a')),nb=near(b0,endTargets(m,nl,'b'));
+    let sh;if(na!==null&&(nb===null||Math.abs(na-a0)<=Math.abs(nb-b0)))sh=na-a0;else if(nb!==null)sh=nb-b0;else sh=snap(a0)-a0;
+    const len=b0-a0,A=clamp(a0+sh,0,E-len);m.a[k]=A;m.b[k]=A+len;m.a[q]=m.b[q]=nl;S.open.forEach(fix);render();return;}
+  if(drag.k==='end'){const m=drag.m,hz=isHz(m),k=hz?0:1,E=hz?S.L:S.W,v=clamp(mag(hz?p.x:p.y,endTargets(m,hz?m.a[1]:m.a[0],drag.end)),0,E),old=wlen('i:'+m.id);
+    if(drag.end==='a'){m.a[k]=Math.max(0,Math.min(v,m.b[k]-15));const d=wlen('i:'+m.id)-old;S.open.filter(o=>o.wall==='i:'+m.id).forEach(o=>{o.u+=d;});}
+    else m.b[k]=Math.min(E,Math.max(v,m.a[k]+15));
+    S.open.forEach(fix);lenMsg='';render();return;}
   if(drag.k==='o'){const o=drag.o,[u,v]=fromNet(o.wall,p.x,p.y);o.u=u-drag.du;if(o.type==='raam')o.vb=v-drag.dv;fix(o);render();}
-  else if(drag.k==='new'){const [sx,sy]=drag.s,ex=clamp(snap(p.x),0,S.L),ey=clamp(snap(p.y),0,S.W);
-    if(Math.abs(ex-sx)>=Math.abs(ey-sy)){const y=clamp(sy,5,S.W-5);drag.b=[[Math.min(sx,ex),y],[Math.max(sx,ex),y]];}
-    else{const x=clamp(sx,5,S.L-5);drag.b=[[x,Math.min(sy,ey)],[x,Math.max(sy,ey)]];}render();}});
+  else if(drag.k==='new'){const [sx,sy]=drag.s,ex=clamp(p.x,0,S.L),ey=clamp(p.y,0,S.W);
+    if(Math.abs(ex-sx)>=Math.abs(ey-sy)){const lo=Math.min(sx,ex),hi=Math.max(sx,ex),y=clamp(mag(sy,lineTargets({a:[0,0],b:[1,0]},lo,hi)),5,S.W-5),m0={a:[0,y],b:[1,y]};
+      drag.b=[[clamp(mag(lo,endTargets(m0,y,'a')),0,S.L),y],[clamp(mag(hi,endTargets(m0,y,'b')),0,S.L),y]];}
+    else{const lo=Math.min(sy,ey),hi=Math.max(sy,ey),x=clamp(mag(sx,lineTargets({a:[0,0],b:[0,1]},lo,hi)),5,S.L-5),m0={a:[x,0],b:[x,1]};
+      drag.b=[[x,clamp(mag(lo,endTargets(m0,x,'a')),0,S.W)],[x,clamp(mag(hi,endTargets(m0,x,'b')),0,S.W)]];}render();}});
 const endDrag=()=>{if(drag&&drag.k==='new'&&drag.b){const [a,b]=drag.b,len=Math.abs(b[0]-a[0])+Math.abs(b[1]-a[1]);
     if(len>=15){pushUndo();const m={id:S.nid++,a,b};S.inner.push(m);sel={k:'m',id:m.id};toonProps=true;}else $('hint').textContent='Te kort! Sleep een langere muur (minstens anderhalf hokje).';}
-  if(drag&&drag.k==='o'&&drag.voor&&drag.was!==drag.o.u+','+drag.o.vb)vorige=drag.voor;
+  if(drag&&drag.k==='o'&&drag.voor&&drag.was!==drag.o.u+','+drag.o.vb)bewaar(drag.voor);
+  if(drag&&(drag.k==='mv'||drag.k==='end')&&drag.was!==JSON.stringify([drag.m.a,drag.m.b]))bewaar(drag.voor);
   drag=null;render();
   if(toonProps){toonProps=false;scrollProps();}};
 /* in één kolom: na een nieuwe selectie het paneel in beeld schuiven (pas na loslaten, niet tijdens slepen) */
@@ -342,14 +382,25 @@ function scrollProps(){if(innerWidth>900)return;const p=$('props'),r=p.getBoundi
 ed.addEventListener('pointerup',endDrag);ed.addEventListener('pointercancel',endDrag);
 document.addEventListener('keydown',e=>{const typen=/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
   if((e.key==='Delete'||e.key==='Backspace')&&sel&&!typen){e.preventDefault();del();}
-  else if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='z'&&!typen&&vorige){e.preventDefault();undo();}});
-function undo(){if(!vorige)return;const d=JSON.parse(vorige);vorige=null;S=Object.assign(S,d);sel=null;zetURL();syncInputs();render();zeg('Teruggezet zoals het was.');}
+  else if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&e.key.toLowerCase()==='z'&&!typen&&stapel.length){e.preventDefault();undo();}
+  else if(sel&&!typen&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&{ArrowLeft:1,ArrowRight:1,ArrowUp:1,ArrowDown:1}[e.key])pijl(e);});
+/* pijltjestoetsen: wat gekozen is 1 mm verschuiven, met Shift 5 mm. Een reeks toetsen telt als één stap voor Ongedaan maken. */
+let tPijl=0;
+function pijl(e){const DIR={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];e.preventDefault();
+  const st=e.shiftKey?5:1,dx=DIR[0]*st,dy=DIR[1]*st;if(Date.now()-tPijl>1000)pushUndo();tPijl=Date.now();
+  if(sel.k==='m'){const m=iw(sel.id);if(!m)return;
+    if(isHz(m)){const sx=clamp(m.a[0]+dx,0,S.L-(m.b[0]-m.a[0]))-m.a[0],y=clamp(m.a[1]+dy,5,S.W-5);m.a=[m.a[0]+sx,y];m.b=[m.b[0]+sx,y];}
+    else{const sy=clamp(m.a[1]+dy,0,S.W-(m.b[1]-m.a[1]))-m.a[1],x=clamp(m.a[0]+dx,5,S.L-5);m.a=[x,m.a[1]+sy];m.b=[x,m.b[1]+sy];}}
+  else{const o=S.open.find(q=>q.id===sel.id);if(!o)return;const [u0,v0]=fromNet(o.wall,0,0),[u1,v1]=fromNet(o.wall,dx,dy);
+    o.u+=u1-u0;if(o.type==='raam')o.vb+=v1-v0;}
+  S.open.forEach(fix);render();}
+function undo(){if(!stapel.length)return;const d=JSON.parse(stapel.pop());S=Object.assign(S,d);sel=null;zetURL();syncInputs();render();zeg('Teruggezet zoals het was.');}
 $('undo').addEventListener('click',undo);
 function del(){if(!sel)return;pushUndo();if(sel.k==='o')S.open=S.open.filter(o=>o.id!==sel.id);else{S.inner=S.inner.filter(m=>m.id!==sel.id);S.open=S.open.filter(o=>o.wall!=='i:'+sel.id);}sel=null;render();zeg('Verwijderd. Per ongeluk? Klik op Ongedaan maken.');}
 
 /* ---------- eigenschappen ---------- */
 function num(lab,key,val,min,max){return `<label class="f" style="flex:1 1 100px">${lab}<input type="number" data-k="${key}" value="${val}" min="${min}" max="${max}" step="1"></label>`;}
-function props(){const b=$('pbody');
+function props(){const b=$('pbody'),key=sel?sel.k+sel.id:'';if(key!==lastSel){lenMsg='';lastSel=key;}
   if(!sel){b.className='small';b.innerHTML='Klik op een deur, raam of binnenmuur om die aan te passen.';return;}
   b.className='';
   if(sel.k==='o'){const o=S.open.find(q=>q.id===sel.id);if(!o){sel=null;return props();}
@@ -357,7 +408,20 @@ function props(){const b=$('pbody');
     b.innerHTML=`<p style="margin:0 0 8px"><b>${deur?'Deur':'Raam'}</b> op ${esc(wname(o.wall))}</p><div class="row">${num('Breedte (mm)','w',o.w,5,len-10)}${num('Hoogte (mm)','h',o.h,5,S.H)}${deur?'':num('Afstand tot vloer (mm)','vb',o.vb,5,S.H)}${num('Afstand van links (mm)','u',o.u,M,len)}</div><button class="btn sec" id="pdel" style="margin-top:10px">Verwijderen</button><p class="small">Links = als je in het huisje staat en naar deze muur kijkt. ${deur?'Een deur loopt altijd door tot de vloer.':'Een raam blijft minstens 5 mm van de vloer en 8 mm van de bovenkant.'}</p>`;
     b.querySelectorAll('input').forEach(i=>i.addEventListener('change',()=>{pushUndo();o[i.dataset.k]=+i.value||0;fix(o);render();}));
   }else{const m=iw(sel.id);if(!m){sel=null;return props();}
-    b.innerHTML=`<p style="margin:0 0 8px"><b>Binnenmuur B${iIndex(m.id)+1}</b>: ${wlen('i:'+m.id)} mm lang, ${S.H} mm hoog</p><p class="small" style="margin:0">Een deur of raam erin? Kies Deur of Raam en klik op deze muur. Verkeerd getekend? Verwijder hem en teken een nieuwe.</p><button class="btn sec" id="pdel" style="margin-top:10px">Muur verwijderen</button>`;}
+    const hz=isHz(m),k=hz?0:1,E=hz?S.L:S.W,len=wlen('i:'+m.id),[t0,t1]=trims(m),line=hz?m.a[1]:m.a[0];
+    /* welke kant blijft staan: de kant die tegen een muur zit. Zitten ze allebei (of geen van beide) tegen een muur, dan kiest de leerling. */
+    const tA=endTargets(m,line,'a').some(t=>Math.abs(t-m.a[k])<0.1),tB=endTargets(m,line,'b').some(t=>Math.abs(t-m.b[k])<0.1),kies=tA===tB,vast=kies?(m.vast||'A'):tA?'A':'B';
+    const max=vast==='A'?E-m.a[k]-t0:m.b[k]-t1;
+    b.innerHTML=`<p style="margin:0 0 8px"><b>Binnenmuur B${iIndex(m.id)+1}</b>: ${fmt(len)} mm lang, ${S.H} mm hoog</p><div class="row"><label class="f" style="flex:1 1 120px">Lengte (mm)<input type="number" id="plen" value="${Math.round(len*10)/10}" min="15" max="${Math.floor(max*2)/2}" step="0.5"></label>${kies?`<label class="f" style="flex:1 1 160px">Welke kant blijft staan?<select id="pfix"><option value="A"${vast==='A'?' selected':''}>Kant A</option><option value="B"${vast==='B'?' selected':''}>Kant B</option></select></label>`:''}</div>${lenMsg?`<p style="margin:6px 0 0;color:var(--red);font-weight:700">${esc(lenMsg)}</p>`:''}<p class="small" style="margin:6px 0 0">${kies?'':`Kant ${vast} blijft tegen de muur staan. `}Hij kan maximaal ${fmt(max)} mm lang worden. Je kunt ook aan de gele bolletjes slepen.</p><p class="small" style="margin:6px 0 0">Sleep de muur om hem te verplaatsen (of gebruik de pijltjestoetsen). Een deur of raam erin? Kies Deur of Raam en klik op deze muur.</p><div class="row" style="margin-top:10px"><button class="btn sec" id="pflip">⇄ Andere kant bekijken</button><button class="btn sec" id="pdel">Muur verwijderen</button></div>`;
+    $('pflip').addEventListener('click',()=>{pushUndo();m.flip=!m.flip;render();});
+    if(kies)$('pfix').addEventListener('change',e=>{m.vast=e.target.value;render();});
+    $('plen').addEventListener('change',e=>{const want=Math.round((+e.target.value||len)*2)/2,nl=clamp(want,15,max);
+      lenMsg=want>max+1e-9?`Langer dan ${fmt(max)} mm kan niet, want dan komt de muur buiten de vloer.`:want<15?'Korter dan 15 mm kan niet.':'';
+      pushUndo();
+      /* twee keer, omdat de lengte van het onderdeel ook afhangt van waar het uiteinde aansluit */
+      for(let i=0;i<2;i++){const d=nl-wlen('i:'+m.id);if(Math.abs(d)<1e-9)break;
+        if(vast==='A')m.b[k]=clamp(m.b[k]+d,m.a[k]+15,E);else{const voor=wlen('i:'+m.id);m.a[k]=clamp(m.a[k]-d,0,m.b[k]-15);const dd=wlen('i:'+m.id)-voor;S.open.filter(o=>o.wall==='i:'+m.id).forEach(o=>{o.u+=dd;});}}
+      S.open.forEach(fix);render();});}
   $('pdel').addEventListener('click',del);}
 
 /* ---------- controle ---------- */
@@ -368,7 +432,7 @@ function checks(){const r=[],T=S.T;
   junctions().forEach(j=>S.open.filter(o=>o.wall===j.wall).forEach(o=>{if(o.u<j.u+T/2+1&&j.u-T/2-1<o.u+o.w)r.push(`Binnenmuur ${j.lab} komt precies op een ${o.type} in de ${wname(j.wall).toLowerCase()}. Schuif ${o.type==='raam'?'het raam':'de deur'} opzij.`);}));
   for(let i=0;i<S.inner.length;i++)for(let j=i+1;j<S.inner.length;j++){const a=S.inner[i],b=S.inner[j],ha=a.a[1]===a.b[1],hb=b.a[1]===b.b[1];
     if(ha===hb&&(ha?a.a[1]===b.a[1]:a.a[0]===b.a[0])){const k=ha?0:1;if(a.a[k]<b.b[k]&&b.a[k]<a.b[k])r.push(`B${i+1} en B${j+1} liggen op dezelfde plek. Haal er één weg.`);}
-    else if(ha!==hb){const h=ha?a:b,v=ha?b:a;if(v.a[0]>h.a[0]&&v.a[0]<h.b[0]&&h.a[1]>v.a[1]&&h.a[1]<v.b[1])r.push(`B${i+1} en B${j+1} kruisen elkaar. Dat kun je niet in elkaar zetten: laat één muur stoppen waar hij de andere raakt.`);}}
+    else if(ha!==hb){const h=ha?a:b,v=ha?b:a,e=T/2+0.01;if(h.a[0]<v.a[0]-e&&h.b[0]>v.a[0]+e&&v.a[1]<h.a[1]-e&&v.b[1]>h.a[1]+e)r.push(`B${i+1} en B${j+1} kruisen elkaar. Dat kun je niet in elkaar zetten: laat één muur stoppen waar hij de andere raakt.`);}}
   if(!S.naam.trim())r.push('Vul je naam in, dan weet de docent van wie de onderdelen zijn.');
   $('warn').innerHTML=r.length?r.map(t=>`<li>${esc(t)}</li>`).join(''):'<li class="ok">Alles ziet er goed uit. Je kunt het snijbestand downloaden.</li>';}
 
@@ -387,9 +451,9 @@ function exportSVG(){const {L,W,H,T}=S,lab=S.labels,wie=(S.naam.trim()||'naamloo
     fs+=graveer([`${wie} · ${maat} · vloer · deze kant = voorwand`,`${wie} · ${maat} · vloer`,`${wie} · vloer`,`${maat} · vloer`,'vloer'],L-8,T+4,W+T-4);}
   pieces.push({w:L+2*T,h:W+2*T,body:`<path d="M${fp.map(([x,y])=>`${(x+T).toFixed(3)},${(y+T).toFixed(3)}`).join('L')}Z" fill="none" stroke="#ff0000" stroke-width="0.1"/>`+fs});
   allWalls().forEach(w=>{const sh=wallShape(w),len=wlen(w),inner=isInner(w),u0=Math.min(...sh.map(p=>p[0])),u1=Math.max(...sh.map(p=>p[0])),vlo=inner?0:-T;
-    const X=u=>(u-u0).toFixed(3),Y=v=>(H-v).toFixed(3);
+    const fl=inner&&innerOf(w).flip,X=u=>(fl?u1-u:u-u0).toFixed(3),Y=v=>(H-v).toFixed(3);
     let b=`<path d="M${sh.map(([u,v])=>X(u)+','+Y(v)).join('L')}Z" fill="none" stroke="#ff0000" stroke-width="0.1"/>`;
-    windowsOn(w).forEach(o=>{b+=`<rect x="${X(o.u)}" y="${Y(o.vb+o.h)}" width="${o.w}" height="${o.h}" fill="none" stroke="#ff0000" stroke-width="0.1"/>`;});
+    windowsOn(w).forEach(o=>{b+=`<rect x="${fl?X(o.u+o.w):X(o.u)}" y="${Y(o.vb+o.h)}" width="${o.w}" height="${o.h}" fill="none" stroke="#ff0000" stroke-width="0.1"/>`;});
     if(lab){const kort=inner?'B'+(iIndex(+w.slice(2))+1):wname(w);
       b+=graveer([`${wie} · ${wname(w)} · binnen`,`${wie} · ${kort}`,kort],len-4,X(len/2),Y(H-6),'middle');
       junctions().filter(j=>j.wall===w).forEach(j=>{b+=`<rect x="${X(j.u-T/2)}" y="${Y(H-10)}" width="${T}" height="${H-10}" fill="none" stroke="#0000ff" stroke-width="0.1"/>`;});}
@@ -445,7 +509,7 @@ function schoon(d){if(!d||typeof d!=='object'||!Array.isArray(d.inner)||!Array.i
     if(a[0]>b[0]||a[1]>b[1])[a,b]=[b,a];
     if(hz){const y=clamp(a[1],5,m.W-5);a=[clamp(a[0],0,m.L),y];b=[clamp(b[0],0,m.L),y];}
     else{const x=clamp(a[0],5,m.L-5);a=[x,clamp(a[1],0,m.W)];b=[x,clamp(b[1],0,m.W)];}
-    if(b[0]-a[0]+b[1]-a[1]<15)return;ids.add(id);s.inner.push({id,a,b});});
+    if(b[0]-a[0]+b[1]-a[1]<15)return;ids.add(id);const n={id,a,b};if(w.flip===true)n.flip=true;if(w.vast==='A'||w.vast==='B')n.vast=w.vast;s.inner.push(n);});
   d.open.forEach(o=>{if(!o||typeof o!=='object')return;const id=getal(o.id),wall=String(o.wall);
     if(!Number.isInteger(id)||id<1||ids.has(id))return;
     if(!OUTER.includes(wall)&&!s.inner.some(w=>'i:'+w.id===wall))return;
