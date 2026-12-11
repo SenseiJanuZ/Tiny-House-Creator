@@ -160,7 +160,7 @@ details summary{cursor:pointer;font-weight:700;min-height:32px}
 <script>
 {
 const KEY='tinyhouse-v1', G=4, M=5;
-let S={naam:'',klas:'',L:200,W:100,H:50,T:3,labels:true,inner:[],open:[],sketch:null,op:0.6,nid:1};
+let S={naam:'',klas:'',L:194,W:98,H:50,T:3,labels:true,inner:[],open:[],sketch:null,op:0.6,nid:1};
 /* bewaard project pas na controle overnemen (zie schoon), onderaan bij het opstarten */
 let opgeslagen=null;try{opgeslagen=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){}
 let tool='sel',sel=null,drag=null,toonProps=false;
@@ -171,7 +171,7 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
    De link wint altijd van wat op het apparaat bewaard is. Met ?docent=1 is het docentenblok zichtbaar. */
 const DOCENT=new URLSearchParams(location.search).get('docent')==='1';
 function urlMaten(){const q=new URLSearchParams(location.search),n=(k,a,b,d,st)=>{const v=parseFloat(q.get(k));return Number.isFinite(v)?Math.round(clamp(v,a,b)/st)*st:d;};
-  return {L:n('L',80,400,200,1),W:n('W',60,250,100,1),H:n('H',30,120,50,1),T:+n('T',1,6,3,0.1).toFixed(1),labels:q.get('labels')!=='0'};}
+  return {L:n('L',80,400,194,1),W:n('W',60,250,98,1),H:n('H',30,120,50,1),T:+n('T',1,6,3,0.1).toFixed(1),labels:q.get('labels')!=='0'};}
 const leerlingLink=docent=>location.href.split(/[?#]/)[0]+`?L=${S.L}&W=${S.W}&H=${S.H}&T=${S.T}&labels=${S.labels?1:0}`+(docent?'&docent=1':'');
 const zetURL=()=>{if(DOCENT)history.replaceState(null,'',leerlingLink(true));};
 const snap=v=>Math.round(v/5)*5;

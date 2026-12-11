@@ -10,8 +10,8 @@ from playwright.async_api import async_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 INDEX = (ROOT / "index.html").as_uri()
 
-VOORBEELD = """()=>{const s={naam:'Test Leerling',klas:'1B',L:200,W:100,H:50,T:3,labels:true,
-inner:[{id:1,a:[120,0],b:[120,100]},{id:2,a:[120,60],b:[200,60]}],
+VOORBEELD = """()=>{const s={naam:'Test Leerling',klas:'1B',L:194,W:98,H:50,T:3,labels:true,
+inner:[{id:1,a:[120,0],b:[120,98]},{id:2,a:[120,60],b:[194,60]}],
 open:[{id:3,wall:'front',type:'deur',u:20,w:20,h:38,vb:0},{id:4,wall:'back',type:'raam',u:30,w:40,h:15,vb:20},
 {id:5,wall:'i:1',type:'deur',u:70,w:18,h:38,vb:0},{id:6,wall:'right',type:'raam',u:20,w:20,h:15,vb:20}],nid:7};
 localStorage.setItem('tinyhouse-v1',JSON.stringify(s));}"""

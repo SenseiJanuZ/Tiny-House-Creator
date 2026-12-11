@@ -19,9 +19,9 @@ andere websites (geen CDN, geen Google Fonts) en werkt lokaal ook zonder interne
 ## Snijbestand
 - Rood (#FF0000): snijden.
 - Blauw (#0000FF): graveren of scoren (namen, labels, lijmlijnen voor binnenmuren).
-- Binnenmaat standaard 200 × 100 × 50 mm, karton 3 mm. De maten komen uit de link
+- Binnenmaat standaard 194 × 98 × 50 mm, karton 3 mm. De maten komen uit de link
   (zie "Maten instellen").
-- De gebruikte maten staan in de bestandsnaam (`tinyhouse_1B_Sam_200x100x50_karton3.svg`),
+- De gebruikte maten staan in de bestandsnaam (`tinyhouse_1B_Sam_194x98x50_karton3.svg`),
   in het gegraveerde vloerlabel en in de `<desc>` van het SVG-bestand.
 - Past het niet op één plaat van de P2S (600 × 308 mm), dan krijgt de leerling één
   bestand per plaat (`…_plaat1van2.svg`, `…_plaat2van2.svg`).
@@ -32,13 +32,13 @@ andere websites (geen CDN, geen Google Fonts) en werkt lokaal ook zonder interne
 Leerlingen werken op hun eigen apparaat, dus de maten staan in de link die je deelt:
 
 ```
-https://tiny-house-creator.vercel.app/?L=200&W=100&H=50&T=3&labels=1
+https://tiny-house-creator.vercel.app/?L=194&W=98&H=50&T=3&labels=1
 ```
 
 | Parameter | Betekenis | Standaard | Bereik |
 |---|---|---|---|
-| `L` | binnenlengte (mm) | 200 | 80–400 |
-| `W` | binnenbreedte (mm) | 100 | 60–250 |
+| `L` | binnenlengte (mm) | 194 | 80–400 |
+| `W` | binnenbreedte (mm) | 98 | 60–250 |
 | `H` | binnenhoogte (mm) | 50 | 30–120 |
 | `T` | kartondikte (mm) | 3 | 1–6 |
 | `labels` | namen en lijmlijnen graveren (`1` aan, `0` uit) | 1 | |
