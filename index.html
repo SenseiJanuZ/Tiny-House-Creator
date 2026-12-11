@@ -691,11 +691,17 @@ $('wis').addEventListener('click',()=>{const b=$('wis'),nu=Date.now();
 
 /* ---------- 3D ---------- */
 /* tekent alleen als er iets verandert (draaien, zoomen, ontwerp, klappen): geen lus van 60 beelden per seconde, dat spaart de accu */
-let R=null,t3=null;
-function queue3d(){clearTimeout(t3);t3=setTimeout(build3d,120);}
+let R=null,t3=null,geen3d=false;
+function queue3d(){if(geen3d)return;clearTimeout(t3);t3=setTimeout(build3d,120);}
+/* geen 3D mogelijk (WebGL uit of geblokkeerd): één keer uitleggen en niet steeds opnieuw proberen */
+function geen3D(){geen3d=true;R=null;$('three').innerHTML='<p class="small" style="padding:12px">Het 3D-beeld werkt niet op dit apparaat of in deze browser (WebGL staat uit). De bouwplaat en het downloaden werken gewoon. Probeer eventueel Chrome of Safari, of vraag je docent om hulp.</p>';}
 const draw=()=>{if(R)R.ren.render(R.sc,R.cam);};
-function init3d(){if(!window.THREE)return false;const host=$('three');host.innerHTML='';
-  const ren=new THREE.WebGLRenderer({antialias:true,alpha:true});ren.setPixelRatio(Math.min(2,devicePixelRatio));host.appendChild(ren.domElement);
+function init3d(){if(!window.THREE||geen3d)return false;const host=$('three');
+  let ren;try{ren=new THREE.WebGLRenderer({antialias:true,alpha:true});}catch(e){geen3D();return false;}
+  host.innerHTML='';ren.setPixelRatio(Math.min(2,devicePixelRatio));host.appendChild(ren.domElement);
+  /* een iPad kan de grafische kaart even afpakken: daarna opnieuw opbouwen en tekenen */
+  ren.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();});
+  ren.domElement.addEventListener('webglcontextrestored',()=>{queue3d();});
   const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1,1,3000);
   sc.add(new THREE.HemisphereLight(0xffffff,0x88775f,0.9));const dl=new THREE.DirectionalLight(0xffffff,0.7);dl.position.set(150,300,250);sc.add(dl);
   const ctr=THREE.OrbitControls?new THREE.OrbitControls(cam,ren.domElement):null;
@@ -707,7 +713,8 @@ function init3d(){if(!window.THREE)return false;const host=$('three');host.inner
   /* 'VOOR' op de grond bij de voorwand, zodat je weet welke kant de voorkant is */
   const cv=document.createElement('canvas');cv.width=256;cv.height=96;const c=cv.getContext('2d');c.font='800 70px Nunito, sans-serif';c.fillStyle='#2f6b4f';c.textAlign='center';c.textBaseline='middle';c.fillText('VOOR',128,52);
   const voor=new THREE.Mesh(new THREE.PlaneGeometry(1,0.375),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthWrite:false}));voor.rotation.x=-Math.PI/2;sc.add(voor);
-  const fit=()=>{const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();draw();};
+  /* nog geen grootte (pagina nog niet opgebouwd)? straks nog eens */
+  const fit=()=>{const w=host.clientWidth,h=host.clientHeight;if(!w||!h){requestAnimationFrame(fit);return;}ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();draw();};
   const ro=new ResizeObserver(fit);ro.observe(host);
   R={ren,sc,cam,ctr,root,fit,ro,mt,voor,walls:[],inner:[],maat:''};
   if(ctr)ctr.addEventListener('change',draw);
@@ -719,7 +726,7 @@ function mesh(poly,holes,mat,edgeM){const sh=new THREE.Shape();poly.forEach(([x,
 /* gekozen deur of raam: geel vlak in de opening */
 function gekozenGat(w,m){if(!sel||sel.k!=='o')return;const o=S.open.find(q=>q.id===sel.id);if(!o||o.wall!==w)return;
   const p=new THREE.Mesh(new THREE.PlaneGeometry(o.w,o.h),R.mt.gat);p.position.set(o.u+o.w/2,o.vb+o.h/2,S.T/2);m.add(p);}
-function build3d(){if(!R&&!init3d())return;const {L,W,H,T}=S,root=R.root,mt=R.mt;
+function build3d(){if(!R&&!init3d())return;if(R.ren.getContext().isContextLost())return;const {L,W,H,T}=S,root=R.root,mt=R.mt;
   /* oude geometrie vrijgeven */
   root.traverse(o=>{if(o.geometry)o.geometry.dispose();});
   while(root.children.length)root.remove(root.children[0]);R.walls=[];R.inner=[];
@@ -732,7 +739,10 @@ function build3d(){if(!R&&!init3d())return;const {L,W,H,T}=S,root=R.root,mt=R.mt
   S.inner.forEach(mm=>{const w='i:'+mm.id,hz=mm.a[1]===mm.b[1],on=sel&&sel.k==='m'&&sel.id===mm.id,m=mesh(wallShape(w),windowsOn(w).map(o=>[o.u,o.vb,o.u+o.w,o.vb+o.h]),on?mt.gekozen:mt.inn,mt.edge),g=new THREE.Group();gekozenGat(w,m);
     const t0=trims(mm)[0];if(hz)m.position.set(mm.a[0]+t0,0,mm.a[1]-T/2);else{m.rotation.y=-Math.PI/2;m.position.set(mm.a[0]+T/2,0,mm.a[1]+t0);}g.add(m);root.add(g);R.inner.push(g);});
   fold();}
-function fold(){if(!R)return;const f=+$('fold').value,a=(1-f)*Math.PI/2;R.walls.forEach(w=>{w.g.rotation[w.ax]=w.sg*a;});R.inner.forEach(g=>{g.scale.y=Math.max(0.01,Math.min(1,f*1.25-0.25));g.visible=f>0.25;});draw();}
+function fold(){if(!R)return;const f=+$('fold').value,a=(1-f)*Math.PI/2;R.walls.forEach(w=>{w.g.rotation[w.ax]=w.sg*a;});R.inner.forEach(g=>{g.scale.y=Math.max(0.01,Math.min(1,f*1.25-0.25));g.visible=f>0.25;});draw();requestAnimationFrame(draw);}
+/* terug op de pagina (ander tabblad, iPad uit slaapstand, terugknop): opnieuw tekenen */
+addEventListener('pageshow',()=>{if(R){R.fit();draw();}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&R){R.fit();draw();}});
 $('fold').addEventListener('input',fold);
 const gezien3d=()=>{if(!S.v3d){S.v3d=true;stappen();save();}};
 $('fold').addEventListener('input',gezien3d);$('three').addEventListener('pointerdown',gezien3d);
@@ -742,7 +752,7 @@ matenUitLink();
 if(DOCENT){$('docent').hidden=false;zetURL();}
 syncInputs();setTool('sel');render();
 plMeet();
-window.addEventListener('load',()=>{if(!R)build3d();if(!window.THREE)$('three').innerHTML='<p class="small" style="padding:12px">3D kon niet laden. De bouwplaat en het downloaden werken gewoon.</p>';});
+window.addEventListener('load',()=>{if(!R)build3d();else{R.fit();draw();}if(!window.THREE)$('three').innerHTML='<p class="small" style="padding:12px">3D kon niet laden. De bouwplaat en het downloaden werken gewoon.</p>';});
 }
 </script>
 </body>
