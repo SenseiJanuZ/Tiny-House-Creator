@@ -39,7 +39,9 @@ header p{margin:4px 0 0;opacity:.9;max-width:70ch}
 
 <style>
 main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;padding:18px max(3vw,12px) 40px;max-width:1500px;margin:0 auto}
-@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}
+  /* één kolom (iPad staand, telefoon): paneel om aan te passen direct onder de bouwplaat */
+  .side{display:contents}#editor{order:-2}#props{order:-1}}
 .box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
 .box h2{font-size:20px;margin-bottom:8px}
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
@@ -139,7 +141,7 @@ const KEY='tinyhouse-v1', G=4, M=5;
 let S={naam:'',klas:'',L:200,W:100,H:50,T:3,labels:true,inner:[],open:[],sketch:null,op:0.6,nid:1};
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s)S=Object.assign(S,s);}catch(e){}
 S.sketch=null;
-let tool='sel',sel=null,drag=null;
+let tool='sel',sel=null,drag=null,toonProps=false;
 const $=id=>document.getElementById(id), ed=$('ed');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
@@ -265,14 +267,14 @@ function setTool(t){tool=t;document.querySelectorAll('.tool').forEach(b=>b.setAt
 document.querySelectorAll('.tool').forEach(b=>b.addEventListener('click',()=>setTool(b.dataset.t)));
 ed.addEventListener('pointerdown',e=>{
   const p=svgPt(e),t=e.target;
-  if(tool==='sel'){
+  if(tool==='sel'){const oud=JSON.stringify(sel);
     if(t.dataset.o){const o=S.open.find(q=>q.id===+t.dataset.o);sel={k:'o',id:o.id};const [u,v]=fromNet(o.wall,p.x,p.y);drag={k:'o',o,du:u-o.u,dv:v-o.vb,voor:JSON.stringify(S),was:o.u+','+o.vb};ed.setPointerCapture(e.pointerId);}
     else if(t.dataset.m){sel={k:'m',id:+t.dataset.m};}
     else sel=null;
-    render();return;}
+    toonProps=!!sel&&JSON.stringify(sel)!==oud;render();return;}
   if(tool==='muur'){if(p.x<-2||p.x>S.L+2||p.y<-2||p.y>S.W+2)return;drag={k:'new',s:[clamp(snap(p.x),0,S.L),clamp(snap(p.y),0,S.W)]};ed.setPointerCapture(e.pointerId);return;}
   const h=hitWall(p.x,p.y);if(!h){$('hint').textContent='Klik precies op een muur (bruin vlak rond de vloer).';return;}
-  pushUndo();const d=tool==='deur';const o={id:S.nid++,wall:h.w,type:tool,w:d?20:30,h:d?38:15,vb:d?0:20,u:0};o.u=h.u-o.w/2;if(!d)o.vb=h.v-o.h/2;fix(o);S.open.push(o);sel={k:'o',id:o.id};setTool('sel');render();
+  pushUndo();const d=tool==='deur';const o={id:S.nid++,wall:h.w,type:tool,w:d?20:30,h:d?38:15,vb:d?0:20,u:0};o.u=h.u-o.w/2;if(!d)o.vb=h.v-o.h/2;fix(o);S.open.push(o);sel={k:'o',id:o.id};toonProps=true;setTool('sel');render();
 });
 ed.addEventListener('pointermove',e=>{if(!drag)return;const p=svgPt(e);
   if(drag.k==='o'){const o=drag.o,[u,v]=fromNet(o.wall,p.x,p.y);o.u=u-drag.du;if(o.type==='raam')o.vb=v-drag.dv;fix(o);render();}
@@ -280,9 +282,13 @@ ed.addEventListener('pointermove',e=>{if(!drag)return;const p=svgPt(e);
     if(Math.abs(ex-sx)>=Math.abs(ey-sy)){const y=clamp(sy,5,S.W-5);drag.b=[[Math.min(sx,ex),y],[Math.max(sx,ex),y]];}
     else{const x=clamp(sx,5,S.L-5);drag.b=[[x,Math.min(sy,ey)],[x,Math.max(sy,ey)]];}render();}});
 const endDrag=()=>{if(drag&&drag.k==='new'&&drag.b){const [a,b]=drag.b,len=Math.abs(b[0]-a[0])+Math.abs(b[1]-a[1]);
-    if(len>=15){pushUndo();const m={id:S.nid++,a,b};S.inner.push(m);sel={k:'m',id:m.id};}else $('hint').textContent='Die muur is te kort. Sleep een langere lijn (minimaal 15 mm).';}
+    if(len>=15){pushUndo();const m={id:S.nid++,a,b};S.inner.push(m);sel={k:'m',id:m.id};toonProps=true;}else $('hint').textContent='Die muur is te kort. Sleep een langere lijn (minimaal 15 mm).';}
   if(drag&&drag.k==='o'&&drag.voor&&drag.was!==drag.o.u+','+drag.o.vb)vorige=drag.voor;
-  drag=null;render();};
+  drag=null;render();
+  if(toonProps){toonProps=false;scrollProps();}};
+/* in één kolom: na een nieuwe selectie het paneel in beeld schuiven (pas na loslaten, niet tijdens slepen) */
+function scrollProps(){if(innerWidth>900)return;const p=$('props'),r=p.getBoundingClientRect();
+  if(r.bottom>innerHeight||r.top<0)p.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}
 ed.addEventListener('pointerup',endDrag);ed.addEventListener('pointercancel',endDrag);
 document.addEventListener('keydown',e=>{const typen=/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
   if((e.key==='Delete'||e.key==='Backspace')&&sel&&!typen){e.preventDefault();del();}
