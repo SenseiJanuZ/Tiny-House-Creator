@@ -81,6 +81,10 @@ label.f input,label.f select{min-height:40px;border:2px solid var(--line);border
 #warn{margin:10px 0 0;padding:0;list-style:none;font-size:15px}
 #warn li{padding:6px 10px;border-radius:8px;background:light-dark(#fde8e6,#3a1f1c);margin-top:6px}
 #warn li.ok{background:light-dark(#e3f3e9,#1d3427)}
+#warn li.tip{background:light-dark(#eef2f6,#1f2a33)}
+.fout{background:light-dark(#fde8e6,#3a1f1c);border-left:4px solid var(--red);padding:8px 12px;margin:0 0 10px;font-size:15px;font-weight:600}
+.stap{display:flex;gap:4px;align-items:stretch}.stap input{flex:1 1 60px}
+.pm{min-width:44px;padding:0 8px;font-size:20px;line-height:1}
 details summary{cursor:pointer;font-weight:700;min-height:32px}
 .small{font-size:13px;color:var(--mut)}
 </style>
@@ -101,6 +105,7 @@ details summary{cursor:pointer;font-weight:700;min-height:32px}
       <button class="tool" data-t="raam" aria-pressed="false"><span class="sw" style="background:var(--blue)"></span>Raam zetten</button>
     </div>
     <p class="hint" id="hint">Kies een gereedschap.</p>
+    <p class="fout" id="fout" role="status" hidden></p>
     <div class="matwrap"><svg id="ed" xmlns="http://www.w3.org/2000/svg"></svg></div>
     <div class="row" style="margin-top:10px">
       <button class="btn sec" id="undo" disabled>Ongedaan maken</button>
@@ -194,6 +199,7 @@ const iIndex=id=>S.inner.findIndex(w=>w.id===id);
 const isInner=w=>w.startsWith('i:');
 const innerOf=w=>iw(+w.slice(2));
 function wname(w){return isInner(w)?'Binnenmuur B'+(iIndex(+w.slice(2))+1):NAMES[w];}
+function wzin(w){return isInner(w)?'binnenmuur B'+(iIndex(+w.slice(2))+1):'de '+NAMES[w].toLowerCase();}
 /* binnenmuur die tegen een andere binnenmuur stopt: T/2 korter, zodat hij tegen het karton aansluit en niet tot
    het midden loopt. Bij een hoek (twee uiteinden op één punt) loopt de verticale muur juist T/2 door, zodat de
    hoek dicht is. Geeft [inkorting bij a, inkorting bij b] in mm (negatief = langer). */
@@ -243,9 +249,9 @@ function fromNet(w,x,y){const {L,W,T,H}=S;
   const k=iIndex(+w.slice(2)),m=innerOf(w);return[m&&m.flip?wlen(w)-x:x,IY()+k*(H+24)+H-y];}
 const allWalls=()=>OUTER.concat(S.inner.map(m=>'i:'+m.id));
 /* binnenmuur raakt buitenmuur: plek op die buitenmuur */
-function junctions(){const {L,W}=S,r=[];S.inner.forEach((m,k)=>{const lab='B'+(k+1);
-  if(m.a[1]===m.b[1]){if(m.a[0]<=0)r.push({wall:'left',u:W-m.a[1],lab});if(m.b[0]>=L)r.push({wall:'right',u:m.a[1],lab});}
-  else{if(m.a[1]<=0)r.push({wall:'back',u:m.a[0],lab});if(m.b[1]>=W)r.push({wall:'front',u:L-m.a[0],lab});}});return r;}
+function junctions(){const {L,W}=S,r=[];S.inner.forEach((m,k)=>{const lab='B'+(k+1),id=m.id;
+  if(m.a[1]===m.b[1]){if(m.a[0]<=0)r.push({wall:'left',u:W-m.a[1],lab,id});if(m.b[0]>=L)r.push({wall:'right',u:m.a[1],lab,id});}
+  else{if(m.a[1]<=0)r.push({wall:'back',u:m.a[0],lab,id});if(m.b[1]>=W)r.push({wall:'front',u:L-m.a[0],lab,id});}});return r;}
 function fix(o){const len=wlen(o.wall),{H}=S;
   o.w=clamp(Math.round(o.w),5,Math.max(5,len-2*M));o.u=clamp(Math.round(o.u),M,Math.max(M,len-M-o.w));
   if(o.type==='deur'){o.h=clamp(Math.round(o.h),10,H-8);o.vb=0;}
@@ -256,6 +262,7 @@ const pts=(w,p)=>p.map(([u,v])=>toNet(w,u,v).map(n=>n.toFixed(2)).join(',')).joi
 function rectNet(w,u0,v0,u1,v1){return pts(w,[[u0,v0],[u1,v0],[u1,v1],[u0,v1]]);}
 function render(){
   const {L,W,T,H}=S,pad=G+T+H+14,nI=S.inner.length;
+  checks();const fo=new Set(fouten.flatMap(f=>f.o||[])),fm=new Set(fouten.flatMap(f=>f.m||[]));
   const x0=-pad,y0=-pad,w=L+2*pad,h=(nI?IY()+nI*(H+24):W+pad)-y0+6;
   ed.setAttribute('viewBox',`${x0} ${y0} ${w} ${h}`);
   let s=`<rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="var(--mat)"/>`;
@@ -279,7 +286,7 @@ function render(){
   const pxmm=ed.getBoundingClientRect().width/w||2,hw=clamp(20/pxmm,T+2,12),rh=clamp(11/pxmm,3,8);
   S.inner.forEach((m,k)=>{const hz=m.a[1]===m.b[1],x=hz?m.a[0]:m.a[0]-T/2,y=hz?m.a[1]-T/2:m.a[1],ww=hz?m.b[0]-m.a[0]:T,hh=hz?T:m.b[1]-m.a[1],on=sel&&sel.k==='m'&&sel.id===m.id;
     s+=`<line x1="${m.a[0]}" y1="${m.a[1]}" x2="${m.b[0]}" y2="${m.b[1]}" stroke="transparent" stroke-width="${hw.toFixed(2)}" data-m="${m.id}" style="cursor:move"/>`;
-    s+=`<rect x="${x}" y="${y}" width="${ww}" height="${hh}" fill="${on?'#ffcf33':'#2b2b2b'}" stroke="#ffcf33" stroke-width="${on?0.6:0}" data-m="${m.id}" style="cursor:move"/>`;
+    s+=`<rect x="${x}" y="${y}" width="${ww}" height="${hh}" fill="${on?'#ffcf33':fm.has(m.id)?'var(--red)':'#2b2b2b'}" stroke="${fm.has(m.id)?'#ff1f1f':'#ffcf33'}" stroke-width="${on||fm.has(m.id)?0.6:0}" data-m="${m.id}" style="cursor:move"/>`;
     const t0=trims(m)[0];S.open.filter(o=>o.wall==='i:'+m.id).forEach(o=>{const c=o.type==='deur'?'var(--door)':'var(--blue)';s+=hz?`<rect x="${m.a[0]+t0+o.u}" y="${y-0.4}" width="${o.w}" height="${T+0.8}" fill="${c}" pointer-events="none"/>`:`<rect x="${x-0.4}" y="${m.a[1]+t0+o.u}" width="${T+0.8}" height="${o.w}" fill="${c}" pointer-events="none"/>`;});
     const cx=hz?(m.a[0]+m.b[0])/2:m.a[0]+5,cy=hz?m.a[1]-4:(m.a[1]+m.b[1])/2;
     s+=`<text x="${cx}" y="${cy}" font-size="5" font-weight="700" fill="#1a1a1a" text-anchor="${hz?'middle':'start'}" dominant-baseline="middle" pointer-events="none">B${k+1}</text>`;
@@ -293,7 +300,7 @@ function render(){
     s+=badge(-6,top+H/2,m.flip?'B':'A')+badge(len+6,top+H/2,m.flip?'A':'B');});
   /* openingen */
   S.open.forEach(o=>{const on=sel&&sel.k==='o'&&sel.id===o.id,c=o.type==='deur'?'var(--door)':'var(--blue)';
-    s+=`<polygon points="${rectNet(o.wall,o.u,o.vb,o.u+o.w,o.vb+o.h)}" fill="${c}" fill-opacity=".75" stroke="${on?'#ffcf33':c}" stroke-width="${on?1:0.4}" data-o="${o.id}" style="cursor:move"/>`;
+    s+=`<polygon points="${rectNet(o.wall,o.u,o.vb,o.u+o.w,o.vb+o.h)}" fill="${c}" fill-opacity=".75" stroke="${fo.has(o.id)?'#ff1f1f':on?'#ffcf33':c}" stroke-width="${fo.has(o.id)?1.4:on?1:0.4}" data-o="${o.id}" style="cursor:move"/>`;
     if(!isInner(o.wall)){const a=toNet(o.wall,o.u,-G-T+0.01),b=toNet(o.wall,o.u+o.w,-G-T+0.01);
       s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${c}" stroke-width="2.2" pointer-events="none"/>`;
       const a2=toNet(o.wall,o.u,-T),b2=toNet(o.wall,o.u+o.w,-T);
@@ -306,7 +313,7 @@ function render(){
   ed.innerHTML=s;
   $('undo').disabled=!stapel.length;stappen();
   $('maten').textContent=`Maten van je docent: binnenmaat ${L} × ${W} × ${H} mm, karton ${T} mm.`;if(DOCENT)$('link').value=leerlingLink(false);
-  checks();props();save();queue3d();
+  props();save();queue3d();
 }
 
 /* ---------- invoer ---------- */
@@ -350,7 +357,7 @@ ed.addEventListener('pointerdown',e=>{
   else h=hitWall(p.x,p.y);
   if(!h){zeg(p.x>=0&&p.x<=S.L&&p.y>=0&&p.y<=S.W?'Dat is de vloer. Klik op een van de vier muren eromheen, of op een binnenmuur.':'Dat is geen muur. Klik op een van de vier muren rond de vloer, of op een binnenmuur.');return;}
   pushUndo();const d=tool==='deur';const o={id:S.nid++,wall:h.w,type:tool,w:d?20:30,h:d?38:15,vb:d?0:20,u:0};o.u=h.u-o.w/2;if(!d)o.vb=h.v-o.h/2;fix(o);S.open.push(o);sel={k:'o',id:o.id};toonProps=true;setTool('sel');render();
-  zeg(`${d?'Deur':'Raam'} gezet op ${wname(h.w)}. Nog een? Kies opnieuw ${d?'Deur zetten':'Raam zetten'}.`);
+  zeg(`${d?'Deur':'Raam'} gezet op ${wzin(h.w)}! Sleep ${d?'hem':'het'} om te verschuiven. Met − en + maak je ${d?'hem':'het'} groter of kleiner.`);
 });
 ed.addEventListener('pointermove',e=>{if(!drag)return;const p=svgPt(e);
   if(drag.k==='mv'){/* pas schuiven na 4 px, zodat een tik op een iPad de muur niet verplaatst */
@@ -371,7 +378,7 @@ ed.addEventListener('pointermove',e=>{if(!drag)return;const p=svgPt(e);
     else{const lo=Math.min(sy,ey),hi=Math.max(sy,ey),x=clamp(mag(sx,lineTargets({a:[0,0],b:[0,1]},lo,hi)),5,S.L-5),m0={a:[x,0],b:[x,1]};
       drag.b=[[x,clamp(mag(lo,endTargets(m0,x,'a')),0,S.W)],[x,clamp(mag(hi,endTargets(m0,x,'b')),0,S.W)]];}render();}});
 const endDrag=()=>{if(drag&&drag.k==='new'&&drag.b){const [a,b]=drag.b,len=Math.abs(b[0]-a[0])+Math.abs(b[1]-a[1]);
-    if(len>=15){pushUndo();const m={id:S.nid++,a,b};S.inner.push(m);sel={k:'m',id:m.id};toonProps=true;}else $('hint').textContent='Te kort! Sleep een langere muur (minstens anderhalf hokje).';}
+    if(len>=15){pushUndo();const m={id:S.nid++,a,b};S.inner.push(m);sel={k:'m',id:m.id};toonProps=true;drag=null;render();zeg('Muur getekend! Nog een? Sleep opnieuw. Klaar? Kies Kiezen en schuiven.');if(toonProps){toonProps=false;scrollProps();}return;}else $('hint').textContent='Te kort! Sleep een langere muur (minstens anderhalf hokje).';}
   if(drag&&drag.k==='o'&&drag.voor&&drag.was!==drag.o.u+','+drag.o.vb)bewaar(drag.voor);
   if(drag&&(drag.k==='mv'||drag.k==='end')&&drag.was!==JSON.stringify([drag.m.a,drag.m.b]))bewaar(drag.voor);
   drag=null;render();
@@ -399,14 +406,24 @@ $('undo').addEventListener('click',undo);
 function del(){if(!sel)return;pushUndo();if(sel.k==='o')S.open=S.open.filter(o=>o.id!==sel.id);else{S.inner=S.inner.filter(m=>m.id!==sel.id);S.open=S.open.filter(o=>o.wall!=='i:'+sel.id);}sel=null;render();zeg('Verwijderd. Per ongeluk? Klik op Ongedaan maken.');}
 
 /* ---------- eigenschappen ---------- */
-function num(lab,key,val,min,max){return `<label class="f" style="flex:1 1 100px">${lab}<input type="number" data-k="${key}" value="${val}" min="${min}" max="${max}" step="1"></label>`;}
+/* getalveld met − en + (stappen van 5 mm), zodat het op een iPad ook zonder toetsenbord kan */
+function num(lab,key,val,min,max){return `<div class="f" style="flex:1 1 150px;display:flex;flex-direction:column;font-size:14px;font-weight:600;gap:3px"><label for="p-${key}">${lab}</label><div class="stap"><button type="button" class="btn sec pm" data-k="${key}" data-d="-5" data-f="${key}-" aria-label="${lab}: 5 kleiner">−</button><input type="number" id="p-${key}" data-k="${key}" data-f="${key}" value="${val}" min="${min}" max="${max}" step="1" style="min-height:44px;border:2px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--panel);color:var(--ink);width:100%"><button type="button" class="btn sec pm" data-k="${key}" data-d="5" data-f="${key}+" aria-label="${lab}: 5 groter">+</button></div></div>`;}
+/* een getal dat niet past wordt aangepast, en dat zeggen we ook */
+function zetMaat(o,key,want){pushUndo();o[key]=want;fix(o);const D=o.type==='deur'?'Deze deur':'Dit raam',meer=want>o[key];
+  lenMsg=Math.round(want)===o[key]?'':key==='w'?`${D} kan hier ${meer?'maximaal':'minimaal'} ${o.w} mm breed zijn.`:key==='h'?`${D} kan hier ${meer?'maximaal':'minimaal'} ${o.h} mm hoog zijn.`:key==='vb'?`De afstand tot de vloer kan hier ${meer?'maximaal':'minimaal'} ${o.vb} mm zijn.`:`De afstand van links kan hier ${meer?'maximaal':'minimaal'} ${o.u} mm zijn.`;
+  if(lenMsg)lenMsg+=' Er moet genoeg karton omheen blijven, anders breekt het.';render();}
 function props(){const b=$('pbody'),key=sel?sel.k+sel.id:'';if(key!==lastSel){lenMsg='';lastSel=key;}
+  /* na opnieuw opbouwen de focus terugzetten (toetsenbord) */
+  const af=b.contains(document.activeElement)?document.activeElement.dataset.f:null;props2(b);
+  if(af){const el=b.querySelector(`[data-f="${af}"]`);if(el)el.focus();}}
+function props2(b){
   if(!sel){b.className='small';b.innerHTML='Klik op een deur, raam of binnenmuur om die aan te passen.';return;}
   b.className='';
   if(sel.k==='o'){const o=S.open.find(q=>q.id===sel.id);if(!o){sel=null;return props();}
     const deur=o.type==='deur',len=wlen(o.wall);
-    b.innerHTML=`<p style="margin:0 0 8px"><b>${deur?'Deur':'Raam'}</b> op ${esc(wname(o.wall))}</p><div class="row">${num('Breedte (mm)','w',o.w,5,len-10)}${num('Hoogte (mm)','h',o.h,5,S.H)}${deur?'':num('Afstand tot vloer (mm)','vb',o.vb,5,S.H)}${num('Afstand van links (mm)','u',o.u,M,len)}</div><button class="btn sec" id="pdel" style="margin-top:10px">Verwijderen</button><p class="small">Links = als je in het huisje staat en naar deze muur kijkt. ${deur?'Een deur loopt altijd door tot de vloer.':'Een raam blijft minstens 5 mm van de vloer en 8 mm van de bovenkant.'}</p>`;
-    b.querySelectorAll('input').forEach(i=>i.addEventListener('change',()=>{pushUndo();o[i.dataset.k]=+i.value||0;fix(o);render();}));
+    b.innerHTML=`<p style="margin:0 0 8px"><b>${deur?'Deur':'Raam'}</b> op ${esc(wname(o.wall))}</p><div class="row">${num('Breedte (mm)','w',o.w,5,len-10)}${num('Hoogte (mm)','h',o.h,5,S.H)}${deur?'':num('Afstand tot vloer (mm)','vb',o.vb,5,S.H)}${num('Afstand van links (mm)','u',o.u,M,len)}</div>${lenMsg?`<p style="margin:6px 0 0;color:var(--red);font-weight:700">${esc(lenMsg)}</p>`:''}<button class="btn sec" id="pdel" style="margin-top:10px">Verwijderen</button><p class="small">Sleep om te verschuiven, of gebruik de pijltjestoetsen. Links = als je in het huisje staat en naar deze muur kijkt (kijk naar het pijltje ← links op de muur). ${deur?'Een deur loopt altijd door tot de vloer.':'Een raam blijft minstens 5 mm van de vloer en 8 mm van de bovenkant.'}</p>`;
+    b.querySelectorAll('input').forEach(i=>i.addEventListener('change',()=>zetMaat(o,i.dataset.k,+i.value||0)));
+    b.querySelectorAll('button[data-d]').forEach(x=>x.addEventListener('click',()=>zetMaat(o,x.dataset.k,o[x.dataset.k]+ +x.dataset.d)));
   }else{const m=iw(sel.id);if(!m){sel=null;return props();}
     const hz=isHz(m),k=hz?0:1,E=hz?S.L:S.W,len=wlen('i:'+m.id),[t0,t1]=trims(m),line=hz?m.a[1]:m.a[0];
     /* welke kant blijft staan: de kant die tegen een muur zit. Zitten ze allebei (of geen van beide) tegen een muur, dan kiest de leerling. */
@@ -425,16 +442,24 @@ function props(){const b=$('pbody'),key=sel?sel.k+sel.id:'';if(key!==lastSel){le
   $('pdel').addEventListener('click',del);}
 
 /* ---------- controle ---------- */
-function checks(){const r=[],T=S.T;
+/* fouten (iets klopt niet, met plek op de bouwplaat) en tips (wat een huis nog mist) */
+let fouten=[];
+function checks(){const F=[],tips=[],T=S.T,gat=o=>o.type==='raam'?'het raam':'de deur';
   allWalls().forEach(w=>{const os=S.open.filter(o=>o.wall===w);
     for(let i=0;i<os.length;i++)for(let j=i+1;j<os.length;j++){const a=os[i],b=os[j];
-      const ou=a.u<b.u+b.w+3&&b.u<a.u+a.w+3,ov=a.vb<b.vb+b.h+3&&b.vb<a.vb+a.h+3;if(ou&&ov)r.push(`${wname(w)}: twee gaten zitten te dicht op elkaar. Schuif ze verder uit elkaar.`);}});
-  junctions().forEach(j=>S.open.filter(o=>o.wall===j.wall).forEach(o=>{if(o.u<j.u+T/2+1&&j.u-T/2-1<o.u+o.w)r.push(`Binnenmuur ${j.lab} komt precies op een ${o.type} in de ${wname(j.wall).toLowerCase()}. Schuif ${o.type==='raam'?'het raam':'de deur'} opzij.`);}));
+      const ou=a.u<b.u+b.w+3&&b.u<a.u+a.w+3,ov=a.vb<b.vb+b.h+3&&b.vb<a.vb+a.h+3;if(ou&&ov)F.push({t:`Op ${wzin(w)} zitten twee gaten te dicht bij elkaar. Dan breekt het karton ertussen. Schuif ze uit elkaar.`,o:[a.id,b.id]});}});
+  junctions().forEach(j=>S.open.filter(o=>o.wall===j.wall).forEach(o=>{if(o.u<j.u+T/2+1&&j.u-T/2-1<o.u+o.w)F.push({t:`Binnenmuur ${j.lab} komt tegen ${wzin(j.wall)}, precies waar ${gat(o)} zit. Dan kun je de muur daar niet vastlijmen. Schuif ${gat(o)} een stukje op.`,o:[o.id],m:[j.id]});}));
   for(let i=0;i<S.inner.length;i++)for(let j=i+1;j<S.inner.length;j++){const a=S.inner[i],b=S.inner[j],ha=a.a[1]===a.b[1],hb=b.a[1]===b.b[1];
-    if(ha===hb&&(ha?a.a[1]===b.a[1]:a.a[0]===b.a[0])){const k=ha?0:1;if(a.a[k]<b.b[k]&&b.a[k]<a.b[k])r.push(`B${i+1} en B${j+1} liggen op dezelfde plek. Haal er één weg.`);}
-    else if(ha!==hb){const h=ha?a:b,v=ha?b:a,e=T/2+0.01;if(h.a[0]<v.a[0]-e&&h.b[0]>v.a[0]+e&&v.a[1]<h.a[1]-e&&v.b[1]>h.a[1]+e)r.push(`B${i+1} en B${j+1} kruisen elkaar. Dat kun je niet in elkaar zetten: laat één muur stoppen waar hij de andere raakt.`);}}
-  if(!S.naam.trim())r.push('Vul je naam in, dan weet de docent van wie de onderdelen zijn.');
-  $('warn').innerHTML=r.length?r.map(t=>`<li>${esc(t)}</li>`).join(''):'<li class="ok">Alles ziet er goed uit. Je kunt het snijbestand downloaden.</li>';}
+    if(ha===hb&&(ha?a.a[1]===b.a[1]:a.a[0]===b.a[0])){const k=ha?0:1;if(a.a[k]<b.b[k]&&b.a[k]<a.b[k])F.push({t:`B${i+1} en B${j+1} liggen op dezelfde plek. Haal er één weg.`,m:[a.id,b.id]});}
+    else if(ha!==hb){const h=ha?a:b,v=ha?b:a,e=T/2+0.01;if(h.a[0]<v.a[0]-e&&h.b[0]>v.a[0]+e&&v.a[1]<h.a[1]-e&&v.b[1]>h.a[1]+e)F.push({t:`B${i+1} en B${j+1} kruisen elkaar. Karton kan niet door karton heen. Laat één muur stoppen waar hij de andere raakt.`,m:[a.id,b.id]});}}
+  if(!S.naam.trim())tips.push('Stap 1: vul je naam in, dan weet je docent van wie het huisje is.');
+  if(S.inner.length||S.open.length){
+    if(!S.open.some(o=>o.type==='deur'&&OUTER.includes(o.wall)))tips.push('Je huisje heeft nog geen voordeur. Hoe kom je binnen?');
+    if(!S.open.some(o=>o.type==='raam'))tips.push('Er komt nog geen daglicht binnen. Zet een raam.');}
+  fouten=F;
+  $('warn').innerHTML=F.map(f=>`<li>${esc(f.t)}</li>`).join('')+tips.map(t=>`<li class="tip">${esc(t)}</li>`).join('')+(F.length||tips.length?'':'<li class="ok">Alles klopt! Download je bestand voor de lasersnijder.</li>');
+  const fb=$('fout');fb.hidden=!F.length;
+  if(F.length)fb.textContent=`⚠ Er klopt iets niet: de rode rand laat zien waar. ${F[0].t}`+(F.length>1?` (Er ${F.length-1===1?'is nog 1 melding':'zijn nog '+(F.length-1)+' meldingen'} bij Controle.)`:'');}
 
 /* ---------- export ---------- */
 /* gegraveerde tekst moet binnen het onderdeel blijven: kies de langste versie die past.
@@ -468,7 +493,7 @@ function exportSVG(){const {L,W,H,T}=S,lab=S.labels,wie=(S.naam.trim()||'naamloo
     if(!inRij(pl)){pl.x=5;pl.y+=pl.rowH+gap;pl.rowH=0;}
     p.x=pl.x;p.y=pl.y;pl.items.push(p);pl.x+=p.w+gap;pl.rowH=Math.max(pl.rowH,p.h);});
   return platen.map(pl=>{const SW=Math.ceil(Math.max(...pl.items.map(p=>p.x+p.w))+5),SH=Math.ceil(Math.max(...pl.items.map(p=>p.y+p.h))+5);
-    return {SW,SH,svg:`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${SW}mm" height="${SH}mm" viewBox="0 0 ${SW} ${SH}">\n<desc>${esc(`Tiny House · ${(S.naam.trim()||'naamloos')+(S.klas.trim()?' '+S.klas.trim():'')} · binnenmaat ${S.L} × ${S.W} × ${S.H} mm · karton ${S.T} mm`)}</desc>\n`+pl.items.map(p=>`<g transform="translate(${p.x.toFixed(3)} ${p.y.toFixed(3)})">${p.body}</g>`).join('\n')+'\n</svg>'};});}
+    return {SW,SH,svg:`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${SW}mm" height="${SH}mm" viewBox="0 0 ${SW} ${SH}">\n<desc>${esc(`Tiny House · ${(S.naam.trim()||'naamloos')+(S.klas.trim()?' '+S.klas.trim():'')} · binnenmaat ${S.L} × ${S.W} × ${S.H} mm · karton ${S.T} mm`+(fouten.length?` · LET OP, gedownload met meldingen: ${fouten.map(f=>f.t).join(' | ')}`:''))}</desc>\n`+pl.items.map(p=>`<g transform="translate(${p.x.toFixed(3)} ${p.y.toFixed(3)})">${p.body}</g>`).join('\n')+'\n</svg>'};});}
 const plaatNaam=(k,n)=>n===1?fname('svg'):fname('svg').replace(/\.svg$/,`_plaat${k}van${n}.svg`);
 /* bestandsnaam met de gebruikte maten, bijv. tinyhouse_1B_Sam_200x100x50_karton3.svg */
 const fname=ext=>['tinyhouse',S.klas.trim(),S.naam.trim(),ext==='svg'?`${S.L}x${S.W}x${S.H}_karton${S.T}`:''].filter(Boolean).join('_').replace(/[^A-Za-z0-9 _.-]/g,'').replace(/\s+/g,'_')+'.'+ext;
@@ -476,7 +501,14 @@ async function saveFile(filename,data){
   try{if(window.claude&&window.claude.use){const d=await window.claude.use('downloads');if(d){await d.save({filename,data});return 'ok';}}}catch(e){if(e&&e.code==='declined')return 'declined';}
   try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:filename.endsWith('.svg')?'image/svg+xml':'application/json'}));a.download=filename;document.body.appendChild(a);a.click();a.remove();return 'ok';}catch(e){return 'fail';}}
 const mislukt=st=>st==='declined'?'Downloaden geannuleerd.':'Downloaden lukte niet. Vraag je docent om hulp.';
-$('dl').addEventListener('click',async()=>{const P=exportSVG(),n=P.length,box=$('platen');box.innerHTML='';box.hidden=true;
+let tToch=null;
+$('dl').addEventListener('click',async()=>{const dl=$('dl');
+  /* staat er nog een fout? eerst vragen, tweede klik downloadt toch */
+  if(fouten.length&&!dl.dataset.toch){dl.dataset.toch=1;dl.textContent='Toch downloaden';clearTimeout(tToch);
+    tToch=setTimeout(()=>{delete dl.dataset.toch;dl.textContent='Download voor de lasersnijder';},8000);
+    $('msg').textContent='Er klopt nog iets niet (zie de rode melding). Pas het eerst aan, of klik nog een keer om toch te downloaden.';return;}
+  clearTimeout(tToch);delete dl.dataset.toch;dl.textContent='Download voor de lasersnijder';
+  const P=exportSVG(),n=P.length,box=$('platen');box.innerHTML='';box.hidden=true;
   if(n===1){const st=await saveFile(plaatNaam(1,1),P[0].svg);if(st==='ok'){S.dl=true;stappen();save();}
     $('msg').textContent=st==='ok'?`Klaar! Je bestand staat bij je Downloads: ${plaatNaam(1,1)}. Lever het in bij je docent.`:mislukt(st);return;}
   /* meer platen: één knop per plaat, zodat elke download een eigen klik is (werkt ook op iPad) */
