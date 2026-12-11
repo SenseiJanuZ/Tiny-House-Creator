@@ -161,8 +161,8 @@ details summary{cursor:pointer;font-weight:700;min-height:32px}
 {
 const KEY='tinyhouse-v1', G=4, M=5;
 let S={naam:'',klas:'',L:200,W:100,H:50,T:3,labels:true,inner:[],open:[],sketch:null,op:0.6,nid:1};
-try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s)S=Object.assign(S,s);}catch(e){}
-S.sketch=null;
+/* bewaard project pas na controle overnemen (zie schoon), onderaan bij het opstarten */
+let opgeslagen=null;try{opgeslagen=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){}
 let tool='sel',sel=null,drag=null,toonProps=false;
 const $=id=>document.getElementById(id), ed=$('ed');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -418,13 +418,34 @@ $('dl').addEventListener('click',async()=>{const P=exportSVG(),n=P.length,box=$(
     box.appendChild(b);});
   box.hidden=false;});
 $('save').addEventListener('click',async()=>{const st=await saveFile(fname('json'),JSON.stringify(S));$('msg').textContent=st==='ok'?`Reservekopie staat bij je Downloads: ${fname('json')}. Open hem later met Reservekopie openen.`:'De reservekopie lukte niet. Vraag je docent om hulp.';});
-$('load').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result);if(!Array.isArray(d.inner)||!Array.isArray(d.open))throw 0;pushUndo();S=Object.assign(S,d);S.sketch=null;sel=null;const anders=matenUitLink();syncInputs();render();$('msg').textContent='Reservekopie geopend.'+(anders?' Let op: de maten in deze reservekopie waren anders. De maten van je docent worden gebruikt.':'');}catch(err){$('msg').textContent='Dit bestand werkt niet. Kies het .json-bestand dat je eerder met Reservekopie maken hebt gemaakt.';}};rd.readAsText(f);e.target.value='';});
+$('load').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result),ns=schoon(d),anders=['L','W','H','T'].some(k=>d[k]!==undefined&&Number(d[k])!==ns[k]);pushUndo();S=ns;sel=null;pasAan();syncInputs();render();$('msg').textContent='Reservekopie geopend.'+(anders?' Let op: de maten in deze reservekopie waren anders. De maten van je docent worden gebruikt.':'');}catch(err){$('msg').textContent='Dit bestand werkt niet. Kies het .json-bestand dat je eerder met Reservekopie maken hebt gemaakt.';}};rd.readAsText(f);e.target.value='';});
 
 /* ---------- velden ---------- */
 function syncInputs(){$('naam').value=S.naam;$('klas').value=S.klas;$('sL').value=S.L;$('sW').value=S.W;$('sH').value=S.H;$('sT').value=S.T;$('sLab').checked=S.labels;}
 $('naam').addEventListener('input',e=>{S.naam=e.target.value;checks();stappen();save();});
 $('open').addEventListener('click',()=>$('load').click());
 $('klas').addEventListener('input',e=>{S.klas=e.target.value;save();});
+/* een project van buiten (reservekopie of localStorage) controleren en opnieuw opbouwen:
+   alleen bekende velden, getallen als getal, rechte muren binnen de vloer, bekende muren en
+   types voor openingen. Zo kan een aangepast .json-bestand geen code of onzinmaten binnensmokkelen. */
+function schoon(d){if(!d||typeof d!=='object'||!Array.isArray(d.inner)||!Array.isArray(d.open))throw new Error('geen project');
+  const m=urlMaten(),getal=v=>(typeof v==='number'||typeof v==='string')&&v!==''?Number(v):NaN,
+    s={...m,naam:String(d.naam??'').slice(0,60),klas:String(d.klas??'').slice(0,12),inner:[],open:[],sketch:null,op:0.6,v3d:d.v3d===true,dl:false,nid:1},ids=new Set();
+  d.inner.forEach(w=>{if(!w||!Array.isArray(w.a)||!Array.isArray(w.b))return;const id=getal(w.id);let a=w.a.slice(0,2).map(getal),b=w.b.slice(0,2).map(getal);
+    if(!Number.isInteger(id)||id<1||ids.has(id)||a.length<2||b.length<2||![...a,...b].every(Number.isFinite))return;
+    const hz=a[1]===b[1];if(!hz&&a[0]!==b[0])return;
+    if(a[0]>b[0]||a[1]>b[1])[a,b]=[b,a];
+    if(hz){const y=clamp(a[1],5,m.W-5);a=[clamp(a[0],0,m.L),y];b=[clamp(b[0],0,m.L),y];}
+    else{const x=clamp(a[0],5,m.L-5);a=[x,clamp(a[1],0,m.W)];b=[x,clamp(b[1],0,m.W)];}
+    if(b[0]-a[0]+b[1]-a[1]<15)return;ids.add(id);s.inner.push({id,a,b});});
+  d.open.forEach(o=>{if(!o||typeof o!=='object')return;const id=getal(o.id),wall=String(o.wall);
+    if(!Number.isInteger(id)||id<1||ids.has(id))return;
+    if(!OUTER.includes(wall)&&!s.inner.some(w=>'i:'+w.id===wall))return;
+    if(o.type!=='deur'&&o.type!=='raam')return;
+    const v={id,wall,type:o.type,u:getal(o.u),w:getal(o.w),h:getal(o.h),vb:getal(o.vb)};
+    if(![v.u,v.w,v.h].every(Number.isFinite))return;if(!Number.isFinite(v.vb))v.vb=0;ids.add(id);s.open.push(v);});
+  const nid=getal(d.nid);s.nid=Math.max(Number.isInteger(nid)?nid:1,...[...ids].map(i=>i+1));
+  return s;}
 /* na een maatwijziging: muren die niet meer passen weghalen, openingen bijstellen. Geeft het aantal weggehaalde muren. */
 function pasAan(){const n=S.inner.length;S.inner=S.inner.filter(m=>m.b[0]<=S.L&&m.b[1]<=S.W);S.open=S.open.filter(o=>!isInner(o.wall)||innerOf(o.wall));S.open.forEach(fix);return n-S.inner.length;}
 /* maten uit de link toepassen; geeft true als er iets veranderde */
@@ -475,6 +496,7 @@ $('fold').addEventListener('input',fold);
 const gezien3d=()=>{if(!S.v3d){S.v3d=true;stappen();save();}};
 $('fold').addEventListener('input',gezien3d);$('three').addEventListener('pointerdown',gezien3d);
 
+if(opgeslagen){try{S=schoon(opgeslagen);}catch(e){}}
 matenUitLink();
 if(DOCENT){$('docent').hidden=false;zetURL();}
 /* gedeelde apparaten: staat er al een huisje, vraag of je daarmee verder wilt */
