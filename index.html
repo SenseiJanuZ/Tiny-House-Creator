@@ -106,6 +106,11 @@ details summary{cursor:pointer;font-weight:700;min-height:32px}
     <div class="matwrap"><svg id="ed" xmlns="http://www.w3.org/2000/svg"></svg></div>
     <p class="small" id="schaal" style="margin:6px 0 0"></p>
     <div class="row" style="margin-top:10px">
+      <button class="btn sec" id="plLaden">Plattegrond laden</button><input id="plBestand" type="file" accept="image/*" hidden>
+      <label class="f" id="plDoor" style="flex:1 1 160px" hidden>Plattegrond zichtbaar<input id="plOp" type="range" min="0.15" max="1" step="0.05"></label>
+      <button class="btn sec" id="plWeg" hidden>Plattegrond weghalen</button>
+    </div>
+    <div class="row" style="margin-top:10px">
       <button class="btn sec" id="undo" disabled>Ongedaan maken</button>
       <button class="btn sec" id="wis">Alles wissen</button>
       <button class="btn sec" id="vb">Bekijk een voorbeeld</button>
@@ -195,11 +200,12 @@ const zetURL=()=>{if(DOCENT)history.replaceState(null,'',leerlingLink(true));};
 const snap=v=>Math.round(v/5)*5;
 const NAMES={back:'Achterwand',right:'Rechterwand',front:'Voorwand',left:'Linkerwand'};
 const OUTER=['back','right','front','left'];
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));return true;}catch(e){return false;}};
 /* ongedaan maken: kopieën van S vlak vóór de laatste 10 wijzigingen */
 let stapel=[];
 const bewaar=json=>{stapel.push(json);if(stapel.length>10)stapel.shift();S.dl=false;$('platen').hidden=true;};
-const pushUndo=()=>bewaar(JSON.stringify(S));
+const kopie=()=>JSON.stringify(S,(k,v)=>k==='sketch'?undefined:v);
+const pushUndo=()=>bewaar(kopie());
 /* stappenbalk: vink af wat klaar is */
 function stappen(){const ok=[!!S.naam.trim(),S.inner.length>0,S.open.length>0,!!S.v3d,!!S.dl];
   const nu=ok.indexOf(false);
@@ -289,6 +295,8 @@ function render(){
   for(let gx=10;gx<L;gx+=10)s+=`<line x1="${gx}" y1="0" x2="${gx}" y2="${W}" stroke="var(--cardd)" stroke-width="0.15" opacity=".6" pointer-events="none"/>`;
   for(let gy=10;gy<W;gy+=10)s+=`<line x1="0" y1="${gy}" x2="${L}" y2="${gy}" stroke="var(--cardd)" stroke-width="0.15" opacity=".6" pointer-events="none"/>`;
   s+=`<text x="${L/2}" y="${W/2}" font-size="6" text-anchor="middle" fill="var(--cardd)" opacity=".7" pointer-events="none">vloer ${L} × ${W}</text>`;
+  /* eigen plattegrond als onderlegger: past binnen de vloer zonder uitrekken, komt niet in het snijbestand */
+  if(S.sketch)s+=`<image href="${esc(S.sketch)}" x="0" y="0" width="${L}" height="${W}" preserveAspectRatio="xMidYMid meet" opacity="${S.op}" pointer-events="none"/>`;
   /* buitenmuren */
   OUTER.forEach(wl=>{
     s+=`<polygon points="${pts(wl,wallShape(wl))}" fill="var(--card)" stroke="var(--red)" stroke-width="0.5"/>`;
@@ -333,6 +341,7 @@ function render(){
   if(drag&&drag.k==='new'&&drag.b){const [a,b]=drag.b;s+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#ffcf33" stroke-width="${T}" stroke-linecap="square" opacity=".9" pointer-events="none"/>`;}
   ed.innerHTML=s;
   $('undo').disabled=!stapel.length;stappen();
+  $('plDoor').hidden=$('plWeg').hidden=!S.sketch;$('plLaden').textContent=S.sketch?'Andere plattegrond':'Plattegrond laden';$('plOp').value=S.op;
   $('maten').textContent=`Maten van je docent: ${fmt(L/10)} × ${fmt(W/10)} cm en ${fmt(H/10)} cm hoog, karton ${fmt(T)} mm.`;
   $('schaal').textContent=`Elk hokje is 1 cm. Je huisje wordt ${fmt(L/10)} cm lang, ${fmt(W/10)} cm breed en ${fmt(H/10)} cm hoog.`;if(DOCENT)$('link').value=leerlingLink(false);
   props();if(!drag)save();queue3d();
@@ -369,9 +378,9 @@ ed.addEventListener('pointerdown',e=>{
   zeg(hintVoor(tool));/* oude foutmelding weg; een nieuwe fout overschrijft dit */
   if(t.dataset.flip){const m=iw(+t.dataset.flip);if(m){pushUndo();m.flip=!m.flip;sel={k:'m',id:m.id};render();}return;}
   if(tool==='sel'){const oud=JSON.stringify(sel);
-    if(t.dataset.end&&sel&&sel.k==='m'){const m=iw(sel.id);if(m){drag={k:'end',m,end:t.dataset.end,voor:JSON.stringify(S),was:JSON.stringify([m.a,m.b])};ed.setPointerCapture(e.pointerId);render();}return;}
-    if(t.dataset.o){const o=S.open.find(q=>q.id===+t.dataset.o);sel={k:'o',id:o.id};const [u,v]=fromNet(o.wall,p.x,p.y);drag={k:'o',o,du:u-o.u,dv:v-o.vb,voor:JSON.stringify(S),was:o.u+','+o.vb};ed.setPointerCapture(e.pointerId);}
-    else if(t.dataset.m){const m=iw(+t.dataset.m);sel={k:'m',id:m.id};drag={k:'mv',m,p0:[p.x,p.y],c0:[e.clientX,e.clientY],a0:[...m.a],b0:[...m.b],voor:JSON.stringify(S),was:JSON.stringify([m.a,m.b])};ed.setPointerCapture(e.pointerId);}
+    if(t.dataset.end&&sel&&sel.k==='m'){const m=iw(sel.id);if(m){drag={k:'end',m,end:t.dataset.end,voor:kopie(),was:JSON.stringify([m.a,m.b])};ed.setPointerCapture(e.pointerId);render();}return;}
+    if(t.dataset.o){const o=S.open.find(q=>q.id===+t.dataset.o);sel={k:'o',id:o.id};const [u,v]=fromNet(o.wall,p.x,p.y);drag={k:'o',o,du:u-o.u,dv:v-o.vb,voor:kopie(),was:o.u+','+o.vb};ed.setPointerCapture(e.pointerId);}
+    else if(t.dataset.m){const m=iw(+t.dataset.m);sel={k:'m',id:m.id};drag={k:'mv',m,p0:[p.x,p.y],c0:[e.clientX,e.clientY],a0:[...m.a],b0:[...m.b],voor:kopie(),was:JSON.stringify([m.a,m.b])};ed.setPointerCapture(e.pointerId);}
     else sel=null;
     toonProps=!!sel&&JSON.stringify(sel)!==oud;render();return;}
   if(tool==='muur'){if(p.x<-2||p.x>S.L+2||p.y<-2||p.y>S.W+2)return;drag={k:'new',s:[clamp(snap(p.x),0,S.L),clamp(snap(p.y),0,S.W)]};ed.setPointerCapture(e.pointerId);return;}
@@ -425,7 +434,7 @@ function pijl(e){const DIR={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],Arr
   else{const o=S.open.find(q=>q.id===sel.id);if(!o)return;const [u0,v0]=fromNet(o.wall,0,0),[u1,v1]=fromNet(o.wall,dx,dy);
     o.u+=u1-u0;if(o.type==='raam')o.vb+=v1-v0;}
   S.open.forEach(fix);render();}
-function undo(){if(!stapel.length)return;const d=JSON.parse(stapel.pop());/* naam, klas en idee typ je zelf: die blijven staan */d.naam=S.naam;d.klas=S.klas;d.idee=S.idee;S=Object.assign(S,d);sel=null;zetURL();syncInputs();render();zeg('Teruggezet zoals het was.');}
+function undo(){if(!stapel.length)return;const d=JSON.parse(stapel.pop());/* naam, klas en idee typ je zelf: die blijven staan */d.naam=S.naam;d.klas=S.klas;d.idee=S.idee;d.sketch=S.sketch;d.op=S.op;S=Object.assign(S,d);sel=null;zetURL();syncInputs();render();zeg('Teruggezet zoals het was.');}
 $('undo').addEventListener('click',undo);
 function del(){if(!sel)return;pushUndo();if(sel.k==='o')S.open=S.open.filter(o=>o.id!==sel.id);else{S.inner=S.inner.filter(m=>m.id!==sel.id);S.open=S.open.filter(o=>o.wall!=='i:'+sel.id);}sel=null;render();zeg('Verwijderd. Per ongeluk? Klik op Ongedaan maken.');}
 
@@ -560,6 +569,26 @@ $('dl').addEventListener('click',async()=>{const dl=$('dl');
 $('save').addEventListener('click',async()=>{const st=await saveFile(fname('json'),JSON.stringify(S));$('msg').textContent=st==='ok'?`De kopie staat in je map Downloads (${fname('json')}). Open hem later met Kopie openen.`:'De kopie bewaren lukte niet. Vraag je docent om hulp.';});
 $('load').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result),ns=schoon(d),anders=['L','W','H','T'].some(k=>d[k]!==undefined&&Number(d[k])!==ns[k]);pushUndo();S=ns;sel=null;pasAan();syncInputs();render();$('msg').textContent='Kopie geopend.'+(anders?' Let op: de maten in deze kopie waren anders. De maten van je docent worden gebruikt.':'');}catch(err){$('msg').textContent='Dit bestand werkt niet. Kies het .json-bestand dat je eerder met Kopie bewaren hebt gemaakt.';}};rd.readAsText(f);e.target.value='';});
 
+/* ---------- plattegrond laden ---------- */
+/* alleen een echte afbeelding als data-URL (base64), niet te groot: zo kan een kopie-bestand geen code binnensmokkelen */
+const goedPlaatje=v=>typeof v==='string'&&v.length<4e6&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/]+=*$/.test(v)?v:null;
+$('plLaden').addEventListener('click',()=>$('plBestand').click());
+$('plBestand').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  const fout=()=>{$('msg').textContent='';zeg('Deze afbeelding kan ik niet openen. Kies een foto of scan (jpg of png).');};
+  const url=URL.createObjectURL(f),img=new Image();
+  img.onerror=()=>{URL.revokeObjectURL(url);fout();};
+  img.onload=()=>{URL.revokeObjectURL(url);
+    /* kleiner maken (langste kant max. 1400 px), zodat hij op dit apparaat en in de kopie past */
+    const k=Math.min(1,1400/Math.max(img.naturalWidth,img.naturalHeight)),w=Math.max(1,Math.round(img.naturalWidth*k)),h=Math.max(1,Math.round(img.naturalHeight*k));
+    const cv=document.createElement('canvas');cv.width=w;cv.height=h;const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,w,h);c.drawImage(img,0,0,w,h);
+    let data=cv.toDataURL('image/jpeg',0.8);const oud=S.sketch;S.sketch=data;
+    if(!save()){S.sketch=cv.toDataURL('image/jpeg',0.5);if(!save()){S.sketch=oud;save();zeg('Deze afbeelding is te groot om te bewaren. Probeer een kleinere foto.');return;}}
+    const r=w/h,vr=S.L/S.W;render();
+    zeg('Plattegrond geladen! Teken je muren eroverheen. Hij komt niet in het snijbestand.'+(Math.abs(r-vr)/vr>0.05?' Hij heeft een andere vorm dan de vloer, daarom is hij niet uitgerekt.':''));};
+  img.src=url;});
+$('plOp').addEventListener('input',e=>{S.op=clamp(+e.target.value,0.15,1);render();});
+$('plWeg').addEventListener('click',()=>{S.sketch=null;render();zeg('Plattegrond weggehaald.');});
+
 /* ---------- voorbeeld ---------- */
 /* een kant-en-klaar huisje (2 kamers, voordeur, 2 ramen) dat meeschaalt met de maten; terug met Ongedaan maken */
 $('vb').addEventListener('click',()=>{pushUndo();const {L,W,T}=S,x=snap(L*0.6),y=snap(W*0.55),id=()=>S.nid++;
@@ -579,7 +608,7 @@ $('idee').addEventListener('input',e=>{S.idee=e.target.value.slice(0,100);save()
    types voor openingen. Zo kan een aangepast .json-bestand geen code of onzinmaten binnensmokkelen. */
 function schoon(d){if(!d||typeof d!=='object'||!Array.isArray(d.inner)||!Array.isArray(d.open))throw new Error('geen project');
   const m=urlMaten(),getal=v=>(typeof v==='number'||typeof v==='string')&&v!==''?Number(v):NaN,
-    s={...m,naam:String(d.naam??'').slice(0,60),klas:String(d.klas??'').slice(0,12),idee:String(d.idee??'').slice(0,100),inner:[],open:[],sketch:null,op:0.6,v3d:d.v3d===true,dl:false,nid:1},ids=new Set();
+    s={...m,naam:String(d.naam??'').slice(0,60),klas:String(d.klas??'').slice(0,12),idee:String(d.idee??'').slice(0,100),inner:[],open:[],sketch:goedPlaatje(d.sketch),op:Number.isFinite(+d.op)&&d.op!==null&&d.op!==''?clamp(+d.op,0.15,1):0.6,v3d:d.v3d===true,dl:false,nid:1},ids=new Set();
   d.inner.forEach(w=>{if(!w||!Array.isArray(w.a)||!Array.isArray(w.b))return;const id=getal(w.id);let a=w.a.slice(0,2).map(getal),b=w.b.slice(0,2).map(getal);
     if(!Number.isInteger(id)||id<1||ids.has(id)||a.length<2||b.length<2||![...a,...b].every(Number.isFinite))return;
     const hz=a[1]===b[1];if(!hz&&a[0]!==b[0])return;
