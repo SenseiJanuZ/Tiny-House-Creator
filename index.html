@@ -193,7 +193,14 @@ const iIndex=id=>S.inner.findIndex(w=>w.id===id);
 const isInner=w=>w.startsWith('i:');
 const innerOf=w=>iw(+w.slice(2));
 function wname(w){return isInner(w)?'Binnenmuur B'+(iIndex(+w.slice(2))+1):NAMES[w];}
-function wlen(w){if(w==='back'||w==='front')return S.L;if(w==='left'||w==='right')return S.W;const m=innerOf(w);return m?Math.abs(m.b[0]-m.a[0])+Math.abs(m.b[1]-m.a[1]):0;}
+/* binnenmuur die tegen een andere binnenmuur stopt: T/2 korter, zodat hij tegen het karton aansluit en niet tot
+   het midden loopt. Bij een hoek (twee uiteinden op één punt) loopt de verticale muur juist T/2 door, zodat de
+   hoek dicht is. Geeft [inkorting bij a, inkorting bij b] in mm (negatief = langer). */
+function trims(m){const hz=m.a[1]===m.b[1],T=S.T;return [m.a,m.b].map(P=>{let t=0;
+  S.inner.forEach(q=>{const qh=q.a[1]===q.b[1];if(q===m||qh===hz)return;const i=qh?0:1,j=1-i;
+    if(P[j]!==q.a[j]||P[i]<q.a[i]||P[i]>q.b[i])return;
+    t=(P[i]===q.a[i]||P[i]===q.b[i])&&!hz?-T/2:T/2;});return t;});}
+function wlen(w){if(w==='back'||w==='front')return S.L;if(w==='left'||w==='right')return S.W;const m=innerOf(w);if(!m)return 0;const [t0,t1]=trims(m);return Math.abs(m.b[0]-m.a[0])+Math.abs(m.b[1]-m.a[1])-t0-t1;}
 function fingers(len){let n=Math.max(3,Math.round(len/22));if(n%2===0)n++;const s=len/n,r=[];for(let i=1;i<n;i+=2)r.push([i*s,(i+1)*s]);return r;}
 function zs(){const {H,T}=S,d=(H+T)/3;return[-T+d,-T+2*d];}
 function profile(u0,u1,base,ivs){
@@ -272,7 +279,7 @@ function render(){
   S.inner.forEach((m,k)=>{const hz=m.a[1]===m.b[1],x=hz?m.a[0]:m.a[0]-T/2,y=hz?m.a[1]-T/2:m.a[1],ww=hz?m.b[0]-m.a[0]:T,hh=hz?T:m.b[1]-m.a[1],on=sel&&sel.k==='m'&&sel.id===m.id;
     s+=`<line x1="${m.a[0]}" y1="${m.a[1]}" x2="${m.b[0]}" y2="${m.b[1]}" stroke="transparent" stroke-width="${hw.toFixed(2)}" data-m="${m.id}" style="cursor:pointer"/>`;
     s+=`<rect x="${x}" y="${y}" width="${ww}" height="${hh}" fill="${on?'#ffcf33':'#2b2b2b'}" stroke="#ffcf33" stroke-width="${on?0.6:0}" data-m="${m.id}" style="cursor:pointer"/>`;
-    S.open.filter(o=>o.wall==='i:'+m.id).forEach(o=>{const c=o.type==='deur'?'var(--door)':'var(--blue)';s+=hz?`<rect x="${m.a[0]+o.u}" y="${y-0.4}" width="${o.w}" height="${T+0.8}" fill="${c}" pointer-events="none"/>`:`<rect x="${x-0.4}" y="${m.a[1]+o.u}" width="${T+0.8}" height="${o.w}" fill="${c}" pointer-events="none"/>`;});
+    const t0=trims(m)[0];S.open.filter(o=>o.wall==='i:'+m.id).forEach(o=>{const c=o.type==='deur'?'var(--door)':'var(--blue)';s+=hz?`<rect x="${m.a[0]+t0+o.u}" y="${y-0.4}" width="${o.w}" height="${T+0.8}" fill="${c}" pointer-events="none"/>`:`<rect x="${x-0.4}" y="${m.a[1]+t0+o.u}" width="${T+0.8}" height="${o.w}" fill="${c}" pointer-events="none"/>`;});
     const cx=hz?(m.a[0]+m.b[0])/2:m.a[0]+5,cy=hz?m.a[1]-4:(m.a[1]+m.b[1])/2;
     s+=`<text x="${cx}" y="${cy}" font-size="5" font-weight="700" fill="#1a1a1a" text-anchor="${hz?'middle':'start'}" dominant-baseline="middle" pointer-events="none">B${k+1}</text>`;
     const [ax,ay]=m.a,[bx,by]=m.b;s+=`<text x="${ax+(hz?-1:4)}" y="${ay+(hz?4:-1)}" font-size="3.5" fill="#1a1a1a" text-anchor="${hz?'end':'start'}" pointer-events="none">A</text><text x="${bx+(hz?1:4)}" y="${by+(hz?4:4)}" font-size="3.5" fill="#1a1a1a" pointer-events="none">B</text>`;
@@ -313,7 +320,7 @@ ed.addEventListener('pointerdown',e=>{
   if(tool==='muur'){if(p.x<-2||p.x>S.L+2||p.y<-2||p.y>S.W+2)return;drag={k:'new',s:[clamp(snap(p.x),0,S.L),clamp(snap(p.y),0,S.W)]};ed.setPointerCapture(e.pointerId);return;}
   /* deur of raam: een binnenmuur in de plattegrond telt ook als muur */
   let h=null;
-  if(t.dataset.m){const m=iw(+t.dataset.m),hz=m.a[1]===m.b[1];h={w:'i:'+m.id,u:hz?p.x-m.a[0]:p.y-m.a[1],v:S.H/2};}
+  if(t.dataset.m){const m=iw(+t.dataset.m),hz=m.a[1]===m.b[1];h={w:'i:'+m.id,u:(hz?p.x-m.a[0]:p.y-m.a[1])-trims(m)[0],v:S.H/2};}
   else h=hitWall(p.x,p.y);
   if(!h){zeg(p.x>=0&&p.x<=S.L&&p.y>=0&&p.y<=S.W?'Dat is de vloer. Klik op een van de vier muren eromheen, of op een binnenmuur.':'Dat is geen muur. Klik op een van de vier muren rond de vloer, of op een binnenmuur.');return;}
   pushUndo();const d=tool==='deur';const o={id:S.nid++,wall:h.w,type:tool,w:d?20:30,h:d?38:15,vb:d?0:20,u:0};o.u=h.u-o.w/2;if(!d)o.vb=h.v-o.h/2;fix(o);S.open.push(o);sel={k:'o',id:o.id};toonProps=true;setTool('sel');render();
@@ -360,7 +367,8 @@ function checks(){const r=[],T=S.T;
       const ou=a.u<b.u+b.w+3&&b.u<a.u+a.w+3,ov=a.vb<b.vb+b.h+3&&b.vb<a.vb+a.h+3;if(ou&&ov)r.push(`${wname(w)}: twee gaten zitten te dicht op elkaar. Schuif ze verder uit elkaar.`);}});
   junctions().forEach(j=>S.open.filter(o=>o.wall===j.wall).forEach(o=>{if(o.u<j.u+T/2+1&&j.u-T/2-1<o.u+o.w)r.push(`Binnenmuur ${j.lab} komt precies op een ${o.type} in de ${wname(j.wall).toLowerCase()}. Schuif ${o.type==='raam'?'het raam':'de deur'} opzij.`);}));
   for(let i=0;i<S.inner.length;i++)for(let j=i+1;j<S.inner.length;j++){const a=S.inner[i],b=S.inner[j],ha=a.a[1]===a.b[1],hb=b.a[1]===b.b[1];
-    if(ha===hb&&(ha?a.a[1]===b.a[1]:a.a[0]===b.a[0])){const k=ha?0:1;if(a.a[k]<b.b[k]&&b.a[k]<a.b[k])r.push(`B${i+1} en B${j+1} liggen op dezelfde plek. Haal er één weg.`);}}
+    if(ha===hb&&(ha?a.a[1]===b.a[1]:a.a[0]===b.a[0])){const k=ha?0:1;if(a.a[k]<b.b[k]&&b.a[k]<a.b[k])r.push(`B${i+1} en B${j+1} liggen op dezelfde plek. Haal er één weg.`);}
+    else if(ha!==hb){const h=ha?a:b,v=ha?b:a;if(v.a[0]>h.a[0]&&v.a[0]<h.b[0]&&h.a[1]>v.a[1]&&h.a[1]<v.b[1])r.push(`B${i+1} en B${j+1} kruisen elkaar. Dat kun je niet in elkaar zetten: laat één muur stoppen waar hij de andere raakt.`);}}
   if(!S.naam.trim())r.push('Vul je naam in, dan weet de docent van wie de onderdelen zijn.');
   $('warn').innerHTML=r.length?r.map(t=>`<li>${esc(t)}</li>`).join(''):'<li class="ok">Alles ziet er goed uit. Je kunt het snijbestand downloaden.</li>';}
 
@@ -374,7 +382,7 @@ function graveer(versies,ruimte,x,y,anchor){const t=versies.find(v=>tekstMm(v)*1
 function exportSVG(){const {L,W,H,T}=S,lab=S.labels,wie=(S.naam.trim()||'naamloos')+(S.klas.trim()?' '+S.klas.trim():'');
   const pieces=[];
   const fp=floorShape();let fs='';
-  if(lab){S.inner.forEach(m=>{const hz=m.a[1]===m.b[1];fs+=`<rect x="${(hz?m.a[0]:m.a[0]-T/2)+T}" y="${(hz?m.a[1]-T/2:m.a[1])+T}" width="${hz?m.b[0]-m.a[0]:T}" height="${hz?T:m.b[1]-m.a[1]}" fill="none" stroke="#0000ff" stroke-width="0.1"/>`;});
+  if(lab){S.inner.forEach(m=>{const hz=m.a[1]===m.b[1],t0=trims(m)[0],len=wlen('i:'+m.id);fs+=`<rect x="${(hz?m.a[0]+t0:m.a[0]-T/2)+T}" y="${(hz?m.a[1]-T/2:m.a[1]+t0)+T}" width="${hz?len:T}" height="${hz?T:len}" fill="none" stroke="#0000ff" stroke-width="0.1"/>`;});
     const maat=`${L}×${W}×${H} karton ${T}`;
     fs+=graveer([`${wie} · ${maat} · vloer · deze kant = voorwand`,`${wie} · ${maat} · vloer`,`${wie} · vloer`,`${maat} · vloer`,'vloer'],L-8,T+4,W+T-4);}
   pieces.push({w:L+2*T,h:W+2*T,body:`<path d="M${fp.map(([x,y])=>`${(x+T).toFixed(3)},${(y+T).toFixed(3)}`).join('L')}Z" fill="none" stroke="#ff0000" stroke-width="0.1"/>`+fs});
@@ -489,7 +497,7 @@ function build3d(){if(!R&&!init3d())return;const {L,W,H,T}=S,root=R.root,mt=MAT(
   OUTER.forEach(w=>{const c=cfg[w],m=mesh(wallShape(w),windowsOn(w).map(o=>[o.u,o.vb,o.u+o.w,o.vb+o.h]),mt.card,mt.edge),g=new THREE.Group();
     g.position.set(...c.P);m.rotation.y=c.ry;m.position.set(c.pos[0]-c.P[0],c.pos[1]-c.P[1],c.pos[2]-c.P[2]);g.add(m);root.add(g);R.walls.push({g,ax:c.ax,sg:c.sg});});
   S.inner.forEach(mm=>{const w='i:'+mm.id,hz=mm.a[1]===mm.b[1],m=mesh(wallShape(w),windowsOn(w).map(o=>[o.u,o.vb,o.u+o.w,o.vb+o.h]),mt.inn,mt.edge),g=new THREE.Group();
-    if(hz)m.position.set(mm.a[0],0,mm.a[1]-T/2);else{m.rotation.y=-Math.PI/2;m.position.set(mm.a[0]+T/2,0,mm.a[1]);}g.add(m);root.add(g);R.inner.push(g);});
+    const t0=trims(mm)[0];if(hz)m.position.set(mm.a[0]+t0,0,mm.a[1]-T/2);else{m.rotation.y=-Math.PI/2;m.position.set(mm.a[0]+T/2,0,mm.a[1]+t0);}g.add(m);root.add(g);R.inner.push(g);});
   fold();}
 function fold(){if(!R)return;const f=+$('fold').value,a=(1-f)*Math.PI/2;R.walls.forEach(w=>{w.g.rotation[w.ax]=w.sg*a;});R.inner.forEach(g=>{g.scale.y=Math.max(0.01,Math.min(1,f*1.25-0.25));g.visible=f>0.25;});}
 $('fold').addEventListener('input',fold);
