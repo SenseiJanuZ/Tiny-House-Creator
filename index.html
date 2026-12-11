@@ -234,7 +234,10 @@ function render(){
   });
   junctions().forEach(j=>{s+=`<polygon points="${rectNet(j.wall,j.u-T/2,0,j.u+T/2,H)}" fill="#333" opacity=".25" stroke="#333" stroke-width="0.2" stroke-dasharray="1.5 1" pointer-events="none"/>`;});
   /* binnenmuren in plattegrond */
+  /* onzichtbaar, breder raakvlak over elke binnenmuur: ongeveer 20 px op het scherm, zodat hij ook met een vinger te raken is */
+  const pxmm=ed.getBoundingClientRect().width/w||2,hw=clamp(20/pxmm,T+2,12);
   S.inner.forEach((m,k)=>{const hz=m.a[1]===m.b[1],x=hz?m.a[0]:m.a[0]-T/2,y=hz?m.a[1]-T/2:m.a[1],ww=hz?m.b[0]-m.a[0]:T,hh=hz?T:m.b[1]-m.a[1],on=sel&&sel.k==='m'&&sel.id===m.id;
+    s+=`<line x1="${m.a[0]}" y1="${m.a[1]}" x2="${m.b[0]}" y2="${m.b[1]}" stroke="transparent" stroke-width="${hw.toFixed(2)}" data-m="${m.id}" style="cursor:pointer"/>`;
     s+=`<rect x="${x}" y="${y}" width="${ww}" height="${hh}" fill="${on?'#ffcf33':'#2b2b2b'}" stroke="#ffcf33" stroke-width="${on?0.6:0}" data-m="${m.id}" style="cursor:pointer"/>`;
     S.open.filter(o=>o.wall==='i:'+m.id).forEach(o=>{const c=o.type==='deur'?'var(--door)':'var(--blue)';s+=hz?`<rect x="${m.a[0]+o.u}" y="${y-0.4}" width="${o.w}" height="${T+0.8}" fill="${c}" pointer-events="none"/>`:`<rect x="${x-0.4}" y="${m.a[1]+o.u}" width="${T+0.8}" height="${o.w}" fill="${c}" pointer-events="none"/>`;});
     const cx=hz?(m.a[0]+m.b[0])/2:m.a[0]+5,cy=hz?m.a[1]-4:(m.a[1]+m.b[1])/2;
@@ -267,14 +270,20 @@ function setTool(t){tool=t;document.querySelectorAll('.tool').forEach(b=>b.setAt
 document.querySelectorAll('.tool').forEach(b=>b.addEventListener('click',()=>setTool(b.dataset.t)));
 ed.addEventListener('pointerdown',e=>{
   const p=svgPt(e),t=e.target;
+  zeg(HINTS[tool]);/* oude foutmelding weg; een nieuwe fout overschrijft dit */
   if(tool==='sel'){const oud=JSON.stringify(sel);
     if(t.dataset.o){const o=S.open.find(q=>q.id===+t.dataset.o);sel={k:'o',id:o.id};const [u,v]=fromNet(o.wall,p.x,p.y);drag={k:'o',o,du:u-o.u,dv:v-o.vb,voor:JSON.stringify(S),was:o.u+','+o.vb};ed.setPointerCapture(e.pointerId);}
     else if(t.dataset.m){sel={k:'m',id:+t.dataset.m};}
     else sel=null;
     toonProps=!!sel&&JSON.stringify(sel)!==oud;render();return;}
   if(tool==='muur'){if(p.x<-2||p.x>S.L+2||p.y<-2||p.y>S.W+2)return;drag={k:'new',s:[clamp(snap(p.x),0,S.L),clamp(snap(p.y),0,S.W)]};ed.setPointerCapture(e.pointerId);return;}
-  const h=hitWall(p.x,p.y);if(!h){$('hint').textContent='Klik precies op een muur (bruin vlak rond de vloer).';return;}
+  /* deur of raam: een binnenmuur in de plattegrond telt ook als muur */
+  let h=null;
+  if(t.dataset.m){const m=iw(+t.dataset.m),hz=m.a[1]===m.b[1];h={w:'i:'+m.id,u:hz?p.x-m.a[0]:p.y-m.a[1],v:S.H/2};}
+  else h=hitWall(p.x,p.y);
+  if(!h){zeg(p.x>=0&&p.x<=S.L&&p.y>=0&&p.y<=S.W?'Dat is de vloer. Klik op een van de vier muren eromheen, of op een binnenmuur.':'Dat is geen muur. Klik op een van de vier muren rond de vloer, of op een binnenmuur.');return;}
   pushUndo();const d=tool==='deur';const o={id:S.nid++,wall:h.w,type:tool,w:d?20:30,h:d?38:15,vb:d?0:20,u:0};o.u=h.u-o.w/2;if(!d)o.vb=h.v-o.h/2;fix(o);S.open.push(o);sel={k:'o',id:o.id};toonProps=true;setTool('sel');render();
+  zeg(`${d?'Deur':'Raam'} gezet op ${wname(h.w)}. Nog een? Kies opnieuw ${d?'Deur':'Raam'}.`);
 });
 ed.addEventListener('pointermove',e=>{if(!drag)return;const p=svgPt(e);
   if(drag.k==='o'){const o=drag.o,[u,v]=fromNet(o.wall,p.x,p.y);o.u=u-drag.du;if(o.type==='raam')o.vb=v-drag.dv;fix(o);render();}
@@ -307,7 +316,7 @@ function props(){const b=$('pbody');
     b.innerHTML=`<p style="margin:0 0 8px"><b>${deur?'Deur':'Raam'}</b> op ${esc(wname(o.wall))}</p><div class="row">${num('Breedte (mm)','w',o.w,5,len-10)}${num('Hoogte (mm)','h',o.h,5,S.H)}${deur?'':num('Afstand tot vloer (mm)','vb',o.vb,5,S.H)}${num('Afstand tot linkerkant (mm)','u',o.u,M,len)}</div><button class="btn sec" id="pdel" style="margin-top:10px">Verwijderen</button><p class="small">Linkerkant = zoals je de muur van binnenuit ziet. ${deur?'Een deur loopt altijd door tot de vloer.':'Een raam blijft minstens 5 mm van de vloer en 8 mm van de bovenkant.'}</p>`;
     b.querySelectorAll('input').forEach(i=>i.addEventListener('change',()=>{pushUndo();o[i.dataset.k]=+i.value||0;fix(o);render();}));
   }else{const m=iw(sel.id);if(!m){sel=null;return props();}
-    b.innerHTML=`<p style="margin:0 0 8px"><b>Binnenmuur B${iIndex(m.id)+1}</b>: ${wlen('i:'+m.id)} mm lang, ${S.H} mm hoog</p><p class="small" style="margin:0">Zet er een deur in met het gereedschap Deur: klik daarvoor op deze muur in de rij onder de bouwplaat.</p><button class="btn sec" id="pdel" style="margin-top:10px">Muur verwijderen</button>`;}
+    b.innerHTML=`<p style="margin:0 0 8px"><b>Binnenmuur B${iIndex(m.id)+1}</b>: ${wlen('i:'+m.id)} mm lang, ${S.H} mm hoog</p><p class="small" style="margin:0">Een deur of raam erin? Kies Deur of Raam en klik op deze muur. Verkeerd getekend? Verwijder hem en teken een nieuwe.</p><button class="btn sec" id="pdel" style="margin-top:10px">Muur verwijderen</button>`;}
   $('pdel').addEventListener('click',del);}
 
 /* ---------- controle ---------- */
