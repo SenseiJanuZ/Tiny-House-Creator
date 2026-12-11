@@ -6,14 +6,15 @@ downloaden een snijbestand (SVG, in mm) voor de xTool P2S.
 
 ## Bestanden
 - `index.html`: de hele app in één bestand (HTML, CSS en JavaScript).
+- `vendor/`: three.js r128 en OrbitControls (MIT), zelf gehost.
+- `fonts/`: lettertypes Baloo 2 en Nunito (SIL Open Font License), zelf gehost.
 - `voorbeeld_snijbestand.svg`: voorbeeld van wat de app exporteert.
 - `test/test_app.py`: testscript met Playwright (screenshot en download).
 
 ## Gebruik
 Open `index.html` in een browser (Chrome, Edge, Safari of Firefox). Niets installeren.
-Voor het 3D beeld is internet nodig: three.js r128 en OrbitControls worden geladen van
-cdnjs.cloudflare.com en cdn.jsdelivr.net. Het lettertype komt van Google Fonts.
-Zonder internet werken de bouwplaat en het downloaden gewoon.
+Alles staat in deze map, ook three.js en de lettertypes: de app doet geen verzoeken naar
+andere websites (geen CDN, geen Google Fonts) en werkt lokaal ook zonder internet.
 
 ## Snijbestand
 - Rood (#FF0000): snijden.

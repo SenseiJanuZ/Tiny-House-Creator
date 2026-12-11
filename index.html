@@ -5,9 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tiny House bouwplaat</title>
 <meta name="claude:search" content="Een ontwerptool voor leerlingen die een tiny house van karton bouwen. Je ziet de vloer met de muren eromheen uitgeklapt, tekent binnenmuren, zet deuren en ramen op de muren en bekijkt het huisje in 3D. Daarna download je een snijbestand (SVG) voor een lasersnijder zoals de xTool P2S. Lijkt op een bouwplaat of uitslag op een snijmat.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
+/* lettertypes staan in fonts/ (SIL Open Font License, zie fonts/OFL-*.txt): geen verzoeken naar Google */
+@font-face{font-family:'Baloo 2';font-style:normal;font-weight:500 700;font-display:swap;src:url(fonts/baloo2-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:'Baloo 2';font-style:normal;font-weight:500 700;font-display:swap;src:url(fonts/baloo2-latin.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:'Nunito';font-style:normal;font-weight:400 700;font-display:swap;src:url(fonts/nunito-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF}
+@font-face{font-family:'Nunito';font-style:normal;font-weight:400 700;font-display:swap;src:url(fonts/nunito-latin.woff2) format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
 /* VOICE: vriendelijk en duidelijk voor brugklassers, als een werkblad in het lokaal
    IDEA: een groene snijmat met daarop een kartonnen bouwplaat
    PICTURE: de uitgeklapte bouwplaat zelf, groot, met het 3D huisje ernaast
@@ -146,8 +149,9 @@ details summary{cursor:pointer;font-weight:700;min-height:32px}
   </div>
 </main>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<!-- three.js r128 (MIT, zie vendor/LICENSE-three.txt), zelf gehost: werkt ook als een CDN geblokkeerd is -->
+<script src="vendor/three.min.js"></script>
+<script src="vendor/OrbitControls.js"></script>
 <script>
 {
 const KEY='tinyhouse-v1', G=4, M=5;
@@ -458,7 +462,7 @@ $('verder').addEventListener('click',()=>{$('welkom').hidden=true;});
 $('nieuw').addEventListener('click',()=>{pushUndo();S.naam='';S.klas='';S.inner=[];S.open=[];S.v3d=false;sel=null;$('welkom').hidden=true;syncInputs();render();
   zeg('Nieuw huisje. Per ongeluk? Klik op Ongedaan maken.');$('naam').focus();});
 syncInputs();setTool('sel');render();
-window.addEventListener('load',()=>{if(!R)build3d();if(!window.THREE)$('three').innerHTML='<p class="small" style="padding:12px">3D kon niet laden. Controleer de internetverbinding. De bouwplaat en het downloaden werken gewoon.</p>';});
+window.addEventListener('load',()=>{if(!R)build3d();if(!window.THREE)$('three').innerHTML='<p class="small" style="padding:12px">3D kon niet laden. De bouwplaat en het downloaden werken gewoon.</p>';});
 }
 </script>
 </body>

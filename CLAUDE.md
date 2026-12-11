@@ -6,6 +6,7 @@ snijbestand voor de lasersnijder.
 
 ## Belangrijk
 - **Eén bestand**: de hele app zit in `index.html` (HTML, CSS en JavaScript). Geen build-stap, geen frameworks om te installeren.
+- **Geen externe verzoeken**: three.js staat in `vendor/`, de lettertypes in `fonts/`. Niet aanpassen; geen CDN's of Google Fonts terugzetten (betrouwbaarheid op schoolnetwerken, AVG).
 - **Nederlandstalig, voor brugklassers**: alle teksten in de app in eenvoudig Nederlands. Communicatie met de docent ook in het Nederlands.
 - **Export in mm voor de xTool P2S**: het snijbestand is een SVG met maten in millimeters.
 - **Kleuren in het snijbestand**: rood `#FF0000` = snijden, blauw `#0000FF` = graveren/scoren. Niet veranderen.
