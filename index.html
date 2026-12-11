@@ -595,34 +595,49 @@ $('wis').addEventListener('click',()=>{const b=$('wis'),nu=Date.now();
   else if(nu-b.dataset.c>600){pushUndo();S.inner=[];S.open=[];sel=null;wisReset();render();zeg('Alles gewist. Per ongeluk? Klik op Ongedaan maken.');}});
 
 /* ---------- 3D ---------- */
+/* tekent alleen als er iets verandert (draaien, zoomen, ontwerp, klappen): geen lus van 60 beelden per seconde, dat spaart de accu */
 let R=null,t3=null;
 function queue3d(){clearTimeout(t3);t3=setTimeout(build3d,120);}
+const draw=()=>{if(R)R.ren.render(R.sc,R.cam);};
 function init3d(){if(!window.THREE)return false;const host=$('three');host.innerHTML='';
   const ren=new THREE.WebGLRenderer({antialias:true,alpha:true});ren.setPixelRatio(Math.min(2,devicePixelRatio));host.appendChild(ren.domElement);
   const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(40,1,1,3000);
   sc.add(new THREE.HemisphereLight(0xffffff,0x88775f,0.9));const dl=new THREE.DirectionalLight(0xffffff,0.7);dl.position.set(150,300,250);sc.add(dl);
   const ctr=THREE.OrbitControls?new THREE.OrbitControls(cam,ren.domElement):null;
   const root=new THREE.Group();sc.add(root);
-  const fit=()=>{const w=host.clientWidth,h=host.clientHeight;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();};
+  /* materialen één keer maken */
+  const mt={card:new THREE.MeshStandardMaterial({color:0xc99a62,roughness:.9,side:THREE.DoubleSide}),inn:new THREE.MeshStandardMaterial({color:0xdcb684,roughness:.9,side:THREE.DoubleSide}),
+    gekozen:new THREE.MeshStandardMaterial({color:0xffcf33,roughness:.8,side:THREE.DoubleSide}),edge:new THREE.LineBasicMaterial({color:0x6b4a26}),
+    gat:new THREE.MeshBasicMaterial({color:0xffcf33,transparent:true,opacity:.75,side:THREE.DoubleSide})};
+  /* 'VOOR' op de grond bij de voorwand, zodat je weet welke kant de voorkant is */
+  const cv=document.createElement('canvas');cv.width=256;cv.height=96;const c=cv.getContext('2d');c.font='800 70px Nunito, sans-serif';c.fillStyle='#2f6b4f';c.textAlign='center';c.textBaseline='middle';c.fillText('VOOR',128,52);
+  const voor=new THREE.Mesh(new THREE.PlaneGeometry(1,0.375),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthWrite:false}));voor.rotation.x=-Math.PI/2;sc.add(voor);
+  const fit=()=>{const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();draw();};
   const ro=new ResizeObserver(fit);ro.observe(host);
-  R={ren,sc,cam,ctr,root,fit,ro,walls:[],inner:[]};
-  const loop=()=>{if(ctr)ctr.update();ren.render(sc,cam);requestAnimationFrame(loop);};
-  resetCam();fit();loop();return true;}
+  R={ren,sc,cam,ctr,root,fit,ro,mt,voor,walls:[],inner:[],maat:''};
+  if(ctr)ctr.addEventListener('change',draw);
+  fit();return true;}
 function resetCam(){const {L,W}=S;R.cam.position.set(L/2+L*0.9,L*1.1,W/2+L*1.3);if(R.ctr){R.ctr.target.set(L/2,10,W/2);R.ctr.update();}else R.cam.lookAt(L/2,10,W/2);}
-const MAT=()=>({card:new THREE.MeshStandardMaterial({color:0xc99a62,roughness:.9,side:THREE.DoubleSide}),inn:new THREE.MeshStandardMaterial({color:0xdcb684,roughness:.9,side:THREE.DoubleSide}),edge:new THREE.LineBasicMaterial({color:0x6b4a26})});
 function mesh(poly,holes,mat,edgeM){const sh=new THREE.Shape();poly.forEach(([x,y],i)=>i?sh.lineTo(x,y):sh.moveTo(x,y));sh.closePath();
   holes.forEach(r=>{const p=new THREE.Path();p.moveTo(r[0],r[1]);p.lineTo(r[2],r[1]);p.lineTo(r[2],r[3]);p.lineTo(r[0],r[3]);p.closePath();sh.holes.push(p);});
   const g=new THREE.ExtrudeGeometry(sh,{depth:S.T,bevelEnabled:false}),m=new THREE.Mesh(g,mat);m.add(new THREE.LineSegments(new THREE.EdgesGeometry(g,20),edgeM));return m;}
-function build3d(){if(!R&&!init3d())return;const {L,W,H,T}=S,root=R.root,mt=MAT();
+/* gekozen deur of raam: geel vlak in de opening */
+function gekozenGat(w,m){if(!sel||sel.k!=='o')return;const o=S.open.find(q=>q.id===sel.id);if(!o||o.wall!==w)return;
+  const p=new THREE.Mesh(new THREE.PlaneGeometry(o.w,o.h),R.mt.gat);p.position.set(o.u+o.w/2,o.vb+o.h/2,S.T/2);m.add(p);}
+function build3d(){if(!R&&!init3d())return;const {L,W,H,T}=S,root=R.root,mt=R.mt;
+  /* oude geometrie vrijgeven */
+  root.traverse(o=>{if(o.geometry)o.geometry.dispose();});
   while(root.children.length)root.remove(root.children[0]);R.walls=[];R.inner=[];
+  const maat=[L,W,H,T].join('x');if(maat!==R.maat){R.maat=maat;resetCam();}
   const fl=mesh(floorShape(),[],mt.card,mt.edge);fl.rotation.x=Math.PI/2;root.add(fl);
+  const vw=Math.min(60,L*0.3);R.voor.scale.set(vw,vw,1);R.voor.position.set(L/2,-T+0.1,W+T+vw*0.25+6);
   const cfg={back:{ry:0,pos:[0,0,-T],P:[0,-T,-T],ax:'x',sg:-1},right:{ry:-Math.PI/2,pos:[L+T,0,0],P:[L+T,-T,0],ax:'z',sg:-1},front:{ry:Math.PI,pos:[L,0,W+T],P:[0,-T,W+T],ax:'x',sg:1},left:{ry:Math.PI/2,pos:[-T,0,W],P:[-T,-T,0],ax:'z',sg:1}};
-  OUTER.forEach(w=>{const c=cfg[w],m=mesh(wallShape(w),windowsOn(w).map(o=>[o.u,o.vb,o.u+o.w,o.vb+o.h]),mt.card,mt.edge),g=new THREE.Group();
+  OUTER.forEach(w=>{const c=cfg[w],m=mesh(wallShape(w),windowsOn(w).map(o=>[o.u,o.vb,o.u+o.w,o.vb+o.h]),mt.card,mt.edge),g=new THREE.Group();gekozenGat(w,m);
     g.position.set(...c.P);m.rotation.y=c.ry;m.position.set(c.pos[0]-c.P[0],c.pos[1]-c.P[1],c.pos[2]-c.P[2]);g.add(m);root.add(g);R.walls.push({g,ax:c.ax,sg:c.sg});});
-  S.inner.forEach(mm=>{const w='i:'+mm.id,hz=mm.a[1]===mm.b[1],m=mesh(wallShape(w),windowsOn(w).map(o=>[o.u,o.vb,o.u+o.w,o.vb+o.h]),mt.inn,mt.edge),g=new THREE.Group();
+  S.inner.forEach(mm=>{const w='i:'+mm.id,hz=mm.a[1]===mm.b[1],on=sel&&sel.k==='m'&&sel.id===mm.id,m=mesh(wallShape(w),windowsOn(w).map(o=>[o.u,o.vb,o.u+o.w,o.vb+o.h]),on?mt.gekozen:mt.inn,mt.edge),g=new THREE.Group();gekozenGat(w,m);
     const t0=trims(mm)[0];if(hz)m.position.set(mm.a[0]+t0,0,mm.a[1]-T/2);else{m.rotation.y=-Math.PI/2;m.position.set(mm.a[0]+T/2,0,mm.a[1]+t0);}g.add(m);root.add(g);R.inner.push(g);});
   fold();}
-function fold(){if(!R)return;const f=+$('fold').value,a=(1-f)*Math.PI/2;R.walls.forEach(w=>{w.g.rotation[w.ax]=w.sg*a;});R.inner.forEach(g=>{g.scale.y=Math.max(0.01,Math.min(1,f*1.25-0.25));g.visible=f>0.25;});}
+function fold(){if(!R)return;const f=+$('fold').value,a=(1-f)*Math.PI/2;R.walls.forEach(w=>{w.g.rotation[w.ax]=w.sg*a;});R.inner.forEach(g=>{g.scale.y=Math.max(0.01,Math.min(1,f*1.25-0.25));g.visible=f>0.25;});draw();}
 $('fold').addEventListener('input',fold);
 const gezien3d=()=>{if(!S.v3d){S.v3d=true;stappen();save();}};
 $('fold').addEventListener('input',gezien3d);$('three').addEventListener('pointerdown',gezien3d);
